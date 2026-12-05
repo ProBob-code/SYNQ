@@ -1,0 +1,55 @@
+# SYNQ on any Docker host (plain Docker, or as a Portainer stack).
+#
+# Demo (http://<host>:8080, fictional data):
+#   docker compose -f deploy/docker-compose.yml up -d --build
+#
+# Pilot (real passkeys) — once the server has a DNS name + HTTPS certificate:
+#   1. set SYNQ_MODE=pilot and SYNQ_ORIGIN=https://<name> in the synq-pilot service below and uncomment it
+#   2. docker compose -f deploy/docker-compose.yml run --rm synq-pilot npm run setup -- \
+#        --office "Chennai office" --entrance "Main lobby" --lat 13.0108 --lng 80.2125 --radius 250 \
+#        --admin-name "…" --admin-code … --admin-email …
+#   3. docker compose -f deploy/docker-compose.yml up -d synq-pilot
+#   Put HTTPS in front (company reverse proxy), or mount a certificate and set SYNQ_TLS_CERT / SYNQ_TLS_KEY.
+name: synq
+
+services:
+  synq-demo:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: synq:latest
+    container_name: synq-demo
+    restart: unless-stopped
+    environment:
+      SYNQ_MODE: "demo"
+      TZ: "Asia/Kolkata"   # the demo data is set in Bangalore
+      # Optional https on 8443 with a self-signed certificate (real phone GPS in the demo).
+      # Put cert.pem + key.pem in ./tls next to this file; without them only http runs.
+      SYNQ_HTTPS_PORT: "8443"
+      SYNQ_HTTPS_CERT: "/tls/cert.pem"
+      SYNQ_HTTPS_KEY: "/tls/key.pem"
+    ports:
+      - "8080:8080"
+      - "8443:8443"
+    volumes:
+      - synq-demo-data:/data
+      - ./tls:/tls:ro
+
+  # synq-pilot:
+  #   image: synq:latest
+  #   container_name: synq-pilot
+  #   restart: unless-stopped
+  #   environment:
+  #     SYNQ_MODE: "pilot"
+  #     SYNQ_ORIGIN: "https://synq.example.org"     # the https:// name people open
+  #     TZ: "UTC"                                  # your offices' time zone, e.g. Asia/Kolkata, Europe/Madrid
+  #     SYNQ_SAP_MODE: "file-only"
+  #     # SYNQ_SKILLMAP_ORIGIN: "https://skillmap.company.local"
+  #   ports:
+  #     - "9443:8080"
+  #   volumes:
+  #     - synq-pilot-data:/data
+
+volumes:
+  synq-demo-data:
+  # synq-pilot-data:

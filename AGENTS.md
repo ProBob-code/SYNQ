@@ -1,0 +1,90 @@
+# Working on SYNQ (for people and coding agents)
+
+SYNQ is an open-source, self-hosted attendance and work-hours system that
+replaces RFID card readers with the phone people already carry. This file is
+the map for anyone — human or AI agent — who builds on it.
+
+## Ground rules (never break these)
+
+1. **No biometrics, ever.** The phone checks the fingerprint / face / PIN
+   itself. SYNQ only receives a passkey signature. Never add code that
+   collects, stores or transmits biometric data.
+2. **Location only at the moment of a tap.** No background tracking. The exact
+   position is stored only for a tap that failed the office check.
+3. **Nothing is edited or deleted silently.** Corrections are new records with
+   a reason and a name, and they go to the audit log.
+4. **The server decides who and when.** The actor and the time come from the
+   session and the server clock — never from the request body.
+5. **Self-hosted first.** No required cloud service, analytics or telemetry.
+   Integrations (payroll, email, SSO, skills platforms) are optional.
+6. **The same engine runs in the browser demo and on the server.** Keep
+   `packages/core` and `packages/engine` free of Node- or browser-only APIs.
+
+## Layout
+
+```
+packages/core/      pure business rules, no I/O (RULES, month maths, leave, geo, signed clock records) + tests
+packages/engine/    every action with its role checks (actions.ts), the call table (calls.ts),
+                    who-sees-what (view.ts), jobs, seed data, the Skills API (skillmap.ts)
+apps/web/           React 19 + Vite UI (employee, manager, HR, admin, phone). Demo mode runs the engine in the browser
+apps/server/        Hono server: passkeys (@simplewebauthn), node:sqlite storage, jobs, backups, setup CLI + e2e tests
+deploy/             Dockerfile, docker-compose, systemd + nginx, Windows service + IIS
+skills/synq/        the /synq agent skill (Claude Code, Codex and other Agent-Skills tools)
+bin/synq.mjs        the synq CLI the installer and the skill use
+docs/               deploy guide, pilot runbook, privacy inventory, legal drafts, Skills API + OpenAPI
+```
+
+## Commands
+
+```bash
+npm ci                 # install (Node >= 22.13)
+npm run dev            # demo at http://localhost:5173, fictional data, no server needed
+npm test               # core rule tests + end-to-end server tests (real WebAuthn signatures, SQLite)
+npm run typecheck      # all four workspaces
+npm run build          # web build into apps/web/dist
+node bin/synq.mjs help # the CLI: demo, docker, setup, start, doctor, update, skill install
+```
+
+Run `npm run typecheck && npm test` before every commit. Both must pass.
+
+## How to add a feature
+
+Most features follow the same path. Example: "managers can add a note to a day".
+
+1. **Data** — add the field or collection in `packages/core/src/types.ts`.
+   A new collection also goes in `COLLECTIONS` (`packages/engine/src/types.ts`)
+   so the server stores it.
+2. **Rule** (if there is maths) — a pure function in `packages/core`, with a
+   test in `packages/core/test/`.
+3. **Action** — a function in `packages/engine/src/actions.ts` that checks the
+   actor's role and scope first (copy the pattern of a neighbouring action),
+   then mutates, then writes an audit entry.
+4. **Call** — expose it in `CALLS` (`packages/engine/src/calls.ts`). Validate and
+   pick fields from the input; drop everything else.
+5. **Visibility** — if the data is new, decide who may see it in
+   `scopedView` (`packages/engine/src/view.ts`). Default: nobody else.
+6. **UI** — a page in `apps/web/src/pages/...`, a route in `apps/web/src/main.tsx`
+   and a nav item in `components/Layout.tsx`. Call the action with
+   `api.<name>(...)` from `apps/web/src/demo/api.ts`; it works in both demo and
+   server mode.
+7. **Test** — an end-to-end case in `apps/server/test/pilot.test.ts` that proves
+   the role check (someone without the role is refused).
+
+Rules that change hours or leave must keep the month result reproducible:
+the same punches and settings always give the same month.
+
+## Good first contributions
+
+- Email / Microsoft Teams / Slack delivery for notifications (`deliver` hook in `apps/server/src/main.ts`).
+- The `month.locked` webhook for the Skills API (`docs/skills-api.md`).
+- Payroll connectors beyond the SAP upload file (`packages/core/src/sap.ts` is the model).
+- SSO sign-in (OpenID Connect) for the manager portal.
+- Translations of the UI and the legal drafts.
+- Offices in several time zones on one server.
+- A CSV / RFID-log importer so teams can migrate history from their old system.
+
+## Style
+
+- TypeScript, strict. No new runtime dependency without a reason in the PR.
+- UI copy is short and plain; say what happens, not how it works.
+- Comments explain *why*, not what.

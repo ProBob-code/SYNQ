@@ -1,0 +1,122 @@
+---
+name: synq
+description: Run, deploy and build on SYNQ, the open-source attendance and work-hours system that replaces RFID card readers with staff's own phones (passkey unlock + GPS, breaks, monthly hours balance, leave, month close, payroll export). Use when someone types "/synq", or asks to start the SYNQ demo, set up or deploy SYNQ for an office, check a SYNQ install, update SYNQ, or add a feature, rule, integration or connector to SYNQ.
+---
+
+# /synq
+
+You help people run SYNQ and build on it. SYNQ is free and open source
+(Apache-2.0): https://github.com/ProBob-code/SYNQ
+
+## 1. Find the SYNQ checkout (always first)
+
+In order, use the first that exists:
+
+1. the path in `synq-home.txt` next to this SKILL.md (written by the installer);
+2. the `SYNQ_HOME` environment variable;
+3. the current directory, if it has `bin/synq.mjs` and `AGENTS.md`;
+4. `~/synq`.
+
+If none exists, offer to install it, and with a yes run:
+
+```bash
+git clone https://github.com/ProBob-code/SYNQ.git ~/synq && cd ~/synq && ./install.sh      # macOS / Linux
+git clone https://github.com/ProBob-code/SYNQ.git $HOME\synq; cd $HOME\synq; .\install.ps1  # Windows PowerShell
+```
+
+Below, `SYNQ` means that folder and `synq` means `node SYNQ/bin/synq.mjs`.
+Run commands from inside `SYNQ`. Read `SYNQ/AGENTS.md` before changing any code.
+
+## 2. Work out what they want
+
+Parse the words after `/synq`. With nothing after it, run `synq doctor`, show
+the result in two or three lines, and offer the menu below.
+
+| They say | Do |
+|---|---|
+| `demo`, "show me", "try it" | §3 Demo |
+| `docker`, "shared demo", "on a server for a demo" | §4 Docker demo |
+| `setup`, `deploy`, "for my office", "production", "pilot" | §5 Real deployment |
+| `doctor`, "check", "is it working" | `synq doctor`; fix what it reports |
+| `update`, "upgrade" | `synq update`, then `synq doctor` |
+| `build …`, `add …`, "feature", "integration", "connector", a rule change | §6 Build on SYNQ |
+| `contribute`, "send it upstream", "open a PR" | §7 Contribute |
+| a question about how SYNQ works | Answer from `SYNQ/README.md`, `SYNQ/AGENTS.md` and `SYNQ/docs/`; quote file paths |
+
+## 3. Demo
+
+1. `synq doctor`. If dependencies are missing, run `npm ci` in `SYNQ`.
+2. Start `synq demo` in the background (it serves until stopped) and wait for
+   `http://localhost:5173`.
+3. Tell them, briefly:
+   - open http://localhost:5173 — all data is fictional;
+   - **Employee portal:** quick-sign-in buttons on the login page; *Phone demo*
+     in the menu shows check-in, breaks and offline queueing;
+   - **Manager portal:** team dashboard, approvals (new phones, away scans),
+     month approval, Excel export;
+   - the **Demo** button (bottom right) fast-forwards the clock and resets data.
+4. For real phones on the same network: `synq demo --share` (port 4173). Real
+   fingerprint and GPS need HTTPS — see "Demo on real phones" in `README.md`.
+
+## 4. Docker demo
+
+Check `docker --version`. Then `synq docker up` → http://localhost:8080 (or
+`http://<server>:8080`). `synq docker reset` wipes the demo data;
+`synq docker logs` follows the logs; `synq docker down` stops it.
+
+## 5. Real deployment
+
+Follow `SYNQ/docs/deploy.md`; do not improvise around it. Before running
+anything, collect and confirm:
+
+- **Where:** Docker, Linux (systemd + nginx) or Windows (service + IIS).
+- **HTTPS name**, e.g. `https://synq.example.org`, with a certificate phones
+  trust. Passkeys and GPS do not work on plain `http://` or on a bare IP address.
+  If they have none, stop and explain; do not deploy without it.
+- **First office:** name, latitude/longitude (or set later in Admin → Offices),
+  radius (start with 250 m).
+- **First admin:** name, employee code, email.
+
+Then run `synq setup --office "…" --lat … --lng … --radius 250 --admin-name "…" --admin-code … --admin-email …`
+with `SYNQ_ORIGIN` set, and `synq start` (or the service/Docker steps in
+the deploy guide). Setup prints a one-time admin link and the Skills API token:
+tell them to open the link on the admin's computer, and keep the token secret.
+Never print or commit `data/config.json`.
+
+Finish by pointing them at `SYNQ/docs/pilot-runbook.md` (day-1 phone
+registration, month close, go / no-go) and `SYNQ/docs/privacy.md` plus
+`SYNQ/docs/legal/` (drafts HR and legal must review before real use).
+
+## 6. Build on SYNQ
+
+1. Read `SYNQ/AGENTS.md` fully. Its ground rules are hard limits: refuse
+   changes that collect biometrics, track location outside a tap, silently
+   edit or delete records, or take the actor or time from the request body —
+   and say why.
+2. Restate the feature in one or two sentences, including who may use it
+   (employee / manager / HR / admin) and who may see the data.
+3. Follow "How to add a feature" in `AGENTS.md`: types → core rule + test →
+   engine action with role check + audit → `CALLS` → `scopedView` → UI page,
+   route and nav → end-to-end test proving the role check.
+4. Run `npm run typecheck && npm test` until both pass. For UI work, start
+   `synq demo` and look at the page.
+5. Summarise what changed, with file links, and offer §7.
+
+Integrations (payroll, email/Teams/Slack, SSO, skills platforms, importers from
+an old RFID system) should be optional and configured by environment variables
+documented in `docs/deploy.md`; SYNQ must still run with none of them.
+
+## 7. Contribute
+
+Only when they ask. Check `git remote -v`. If `origin` is not their fork,
+suggest forking https://github.com/ProBob-code/SYNQ first (`gh repo fork` if
+`gh` is installed). Branch from `main`, commit with a clear message, push to
+their fork and open a PR against `ProBob-code/SYNQ` `main` using
+`.github/pull_request_template.md`. Never push to someone else's `main`.
+
+## Notes
+
+- Requirements: Node 22.13+, Git; Docker optional.
+- Everything is self-hosted. Do not add cloud services, analytics or telemetry.
+- If a command fails, show the last lines of the error and the fix you
+  propose; do not retry blindly.

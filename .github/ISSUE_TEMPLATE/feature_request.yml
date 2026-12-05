@@ -1,0 +1,18 @@
+name: Feature or integration
+description: A rule, screen or connector your organisation needs
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What does your team need to do today that SYNQ cannot?
+    validations: { required: true }
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like SYNQ to do?
+  - type: textarea
+    id: rules
+    attributes:
+      label: Rules or formats involved
+      description: Leave policies, shift patterns, payroll file layouts, the system you are replacing…

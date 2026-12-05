@@ -1,0 +1,33 @@
+# /etc/systemd/system/synq.service — SYNQ on a Linux server (no Docker).
+#   sudo useradd --system --home /opt/synq synq
+#   sudo cp -r <repo> /opt/synq && cd /opt/synq && sudo -u synq npm ci && sudo -u synq npm run build
+#   sudo -u synq SYNQ_DATA_DIR=/var/lib/synq SYNQ_ORIGIN=https://synq.company.local npm run setup -- ...
+#   sudo systemctl enable --now synq
+[Unit]
+Description=SYNQ attendance server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=synq
+WorkingDirectory=/opt/synq
+Environment=NODE_ENV=production
+Environment=PORT=8080
+Environment=HOST=127.0.0.1
+Environment=TZ=Asia/Kolkata
+Environment=SYNQ_DATA_DIR=/var/lib/synq
+Environment=SYNQ_ORIGIN=https://synq.company.local
+Environment=SYNQ_SAP_MODE=file-only
+# nginx in front sets X-Forwarded-For to the real client address: use it for rate limits.
+Environment=SYNQ_TRUST_PROXY=1
+ExecStart=/usr/bin/npm start
+Restart=always
+RestartSec=5
+# Hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/synq
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

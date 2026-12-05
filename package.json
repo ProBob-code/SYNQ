@@ -1,0 +1,46 @@
+{
+  "name": "synq",
+  "private": true,
+  "version": "0.1.0",
+  "description": "SYNQ — free, open-source, self-hosted attendance and work hours without RFID: phone-unlock clock-in with passkeys and GPS, breaks, monthly hours balance, leave, month close and payroll export, approved hours as skill evidence.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ProBob-code/SYNQ.git"
+  },
+  "homepage": "https://github.com/ProBob-code/SYNQ",
+  "bugs": "https://github.com/ProBob-code/SYNQ/issues",
+  "keywords": [
+    "attendance",
+    "time-tracking",
+    "rfid-alternative",
+    "passkeys",
+    "webauthn",
+    "self-hosted",
+    "hr",
+    "work-hours",
+    "leave-management",
+    "open-source"
+  ],
+  "bin": {
+    "synq": "bin/synq.mjs"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "synq": "node bin/synq.mjs",
+    "dev": "npm run dev -w @synq/web",
+    "build": "npm run build -w @synq/web",
+    "setup": "npm run setup -w @synq/server --",
+    "start": "npm start -w @synq/server",
+    "backup": "npm run backup -w @synq/server",
+    "test": "npm test -w @synq/core && npm test -w @synq/server",
+    "typecheck": "npm run typecheck -w @synq/core && npm run typecheck -w @synq/engine && npm run typecheck -w @synq/web && npm run typecheck -w @synq/server",
+    "demo:share": "npm run build && npm run preview -w @synq/web"
+  },
+  "engines": {
+    "node": ">=22.13"
+  }
+}

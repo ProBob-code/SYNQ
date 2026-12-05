@@ -1,0 +1,11 @@
+node_modules
+**/node_modules
+**/dist
+data
+apps/server/data
+*.db
+*.db-wal
+*.db-shm
+backups
+.git
+*.pdf

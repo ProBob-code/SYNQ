@@ -1,0 +1,27 @@
+{
+  "name": "@synq/server",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "SYNQ pilot server — Node.js, self-hosted on your own servers.",
+  "scripts": {
+    "start": "tsx src/main.ts",
+    "setup": "tsx src/setup.ts",
+    "backup": "tsx src/backup.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "@simplewebauthn/server": "^14.1.0",
+    "@synq/core": "*",
+    "@synq/engine": "*",
+    "hono": "^4.13.23",
+    "tsx": "^4.23.15"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

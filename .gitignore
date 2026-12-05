@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.wrangler/
+.dev.vars
+*.log
+.DS_Store
+
+# SYNQ server data — contains secrets and personal data. Never commit.
+data/
+apps/server/data/
+*.db
+*.db-wal
+*.db-shm
+backups/
+
+secrets.txt
+deploy/tls/

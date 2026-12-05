@@ -1,0 +1,139 @@
+openapi: 3.1.0
+info:
+  title: SYNQ — Skills API
+  version: 1.0.0
+  description: |
+    Read-only feed of **approved** work hours for any skills, resourcing or HR platform.
+    Hours are returned only for months a manager approved and HR locked
+    (plus project history imported before the system went live), so they
+    cannot be inflated. Daily attendance, breaks, short days, leave and LOP
+    are never exposed.
+servers:
+  - url: https://synq.company.local/api/v1/skillmap
+    description: Your SYNQ server (replace with the real host)
+  - url: http://localhost:5173/api/v1/skillmap
+    description: Demo (npm run dev) — token `demo-skillmap-token`
+security:
+  - bearer: []
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: Server-to-server token (printed by `npm run setup`, stored as `skillmapToken` in the server's data/config.json). Keep it in the consuming platform's backend, not in a browser.
+  parameters:
+    since: { name: since, in: query, schema: { type: string, pattern: '^\d{4}-\d{2}$' }, description: First month, inclusive (YYYY-MM) }
+    until: { name: until, in: query, schema: { type: string, pattern: '^\d{4}-\d{2}$' }, description: Last month, inclusive (YYYY-MM) }
+  schemas:
+    Error:
+      type: object
+      properties: { error: { type: string } }
+    ProjectHours:
+      type: object
+      required: [employeeCode, projectCode, month, approvedHours, source]
+      properties:
+        employeeCode: { type: string, example: EMP1041 }
+        sapPernr: { type: string, example: "50011041" }
+        employeeName: { type: string, example: Anita Sharma }
+        projectCode: { type: string, example: P-24017, description: SAP project / cost code }
+        projectName: { type: string, example: Project Atlas }
+        month: { type: string, example: 2026-10 }
+        approvedHours: { type: number, example: 168.5 }
+        source: { type: string, enum: [approved-month, imported] }
+        lockedAt: { type: [string, "null"], format: date-time }
+    EmployeeHours:
+      type: object
+      properties:
+        employeeCode: { type: string }
+        data:
+          type: array
+          items:
+            type: object
+            properties:
+              projectCode: { type: string }
+              projectName: { type: string }
+              approvedHours: { type: number }
+              from: { type: string, example: 2026-03 }
+              to: { type: string, example: 2026-10 }
+              months:
+                type: array
+                items: { type: object, properties: { month: { type: string }, approvedHours: { type: number } } }
+    Month:
+      type: object
+      properties:
+        month: { type: string }
+        final: { type: boolean, description: true when every person's month is locked or sent }
+        finalEmployees: { type: integer }
+        employees: { type: integer }
+        lastLockedAt: { type: [string, "null"], format: date-time }
+    Employee:
+      type: object
+      properties:
+        code: { type: string }
+        sapPernr: { type: string }
+        name: { type: string }
+        email: { type: string }
+        title: { type: string }
+        office: { type: string }
+        managerCode: { type: [string, "null"] }
+        active: { type: boolean }
+    Project:
+      type: object
+      properties:
+        code: { type: string }
+        name: { type: string }
+        from: { type: string, format: date }
+        to: { type: [string, "null"], format: date }
+        leadCode: { type: string }
+paths:
+  /project-hours:
+    get:
+      summary: Approved hours per employee × project × month
+      parameters:
+        - $ref: '#/components/parameters/since'
+        - $ref: '#/components/parameters/until'
+        - { name: employeeCode, in: query, schema: { type: string } }
+        - { name: projectCode, in: query, schema: { type: string } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/ProjectHours' } } } } } } }
+        '400': { description: Bad month format, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '401': { description: Missing or wrong token, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /employees/{code}/hours:
+    get:
+      summary: One person's approved hours, by project
+      parameters:
+        - { name: code, in: path, required: true, schema: { type: string } }
+        - $ref: '#/components/parameters/since'
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/EmployeeHours' } } } }
+        '404': { description: Unknown employee }
+  /projects/{code}/actuals:
+    get:
+      summary: Approved hours per person on one project
+      parameters:
+        - { name: code, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  projectCode: { type: string }
+                  data: { type: array, items: { type: object, properties: { employeeCode: { type: string }, employeeName: { type: string }, approvedHours: { type: number }, from: { type: string }, to: { type: string } } } }
+  /months:
+    get:
+      summary: Which months are final (locked)
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Month' } } } } } } }
+  /employees:
+    get:
+      summary: People (to match users in the consuming platform)
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Employee' } } } } } } }
+  /projects:
+    get:
+      summary: Projects (codes from SAP)
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Project' } } } } } } }
