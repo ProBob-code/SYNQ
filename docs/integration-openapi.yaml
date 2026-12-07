@@ -1,0 +1,187 @@
+openapi: 3.1.0
+info:
+  title: SYNQ — Integration API
+  version: 1.0.0
+  description: |
+    How a product adds SYNQ attendance: keep people in step with its users,
+    hand them one-time sign-in links, read presence and attendance, and
+    receive events. Server-to-server only. Guide: docs/integrate.md
+servers:
+  - url: http://localhost:8090
+    description: SYNQ started with `synq init` + `docker compose up` (replace with your SYNQ_URL)
+security:
+  - bearer: []
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: SYNQ_INTEGRATION_TOKEN from synq/.env. Keep it in your backend, never in a browser.
+  parameters:
+    code: { name: code, in: path, required: true, schema: { type: string, pattern: '^[\w.@-]{1,64}$' }, description: Your stable user id }
+  responses:
+    Error:
+      description: Error
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+  schemas:
+    Error:
+      type: object
+      properties: { error: { type: string } }
+    PersonInput:
+      type: object
+      properties:
+        name: { type: string }
+        email: { type: string }
+        title: { type: string }
+        office: { type: string, description: Office id or name (default the first office) }
+        manager: { type: [string, 'null'], description: The manager's code }
+        roles: { type: array, items: { enum: [employee, manager, hr, admin] } }
+        active: { type: boolean }
+        smartphone: { type: boolean, description: false for people without a smartphone (their manager records their time) }
+        payrollId: { type: string }
+    Person:
+      type: object
+      properties:
+        code: { type: string }
+        name: { type: string }
+        email: { type: string }
+        title: { type: string }
+        office: { type: string }
+        manager: { type: [string, 'null'] }
+        roles: { type: array, items: { type: string } }
+        active: { type: boolean }
+        smartphone: { type: boolean }
+        phone: { enum: [none, pending, approved] }
+    Event:
+      type: object
+      properties:
+        seq: { type: integer }
+        id: { type: string }
+        type:
+          enum: [attendance.checked_in, attendance.checked_out, attendance.auto_closed, attendance.voided,
+                 leave.requested, leave.approved, leave.rejected, leave.cancelled,
+                 device.pending, device.approved, device.revoked, location.exception, location.decided,
+                 month.submitted, month.approved, month.locked, month.sent,
+                 person.created, person.updated, person.deactivated, person.reactivated, ping]
+        at: { type: integer, description: Unix ms }
+        data: { type: object, description: Always has `code` (the person) when the event is about a person }
+paths:
+  /api/v1/integration/status:
+    get:
+      summary: Check the URL and token
+      responses:
+        '200': { description: Version, live counts, webhook totals }
+        '401': { $ref: '#/components/responses/Error' }
+  /api/v1/integration/people:
+    get:
+      summary: Everyone
+      responses:
+        '200':
+          description: People
+          content: { application/json: { schema: { type: object, properties: { people: { type: array, items: { $ref: '#/components/schemas/Person' } } } } } }
+  /api/v1/integration/people/{code}:
+    parameters: [{ $ref: '#/components/parameters/code' }]
+    get:
+      summary: One person
+      responses:
+        '200': { description: Person, content: { application/json: { schema: { $ref: '#/components/schemas/Person' } } } }
+        '404': { $ref: '#/components/responses/Error' }
+    put:
+      summary: Create or update one person
+      requestBody: { content: { application/json: { schema: { $ref: '#/components/schemas/PersonInput' } } } }
+      responses:
+        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/Person' } } } }
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Person' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+    delete:
+      summary: Deactivate (phone revoked, history kept)
+      responses:
+        '200': { description: Person, content: { application/json: { schema: { $ref: '#/components/schemas/Person' } } } }
+  /api/v1/integration/people/sync:
+    post:
+      summary: Create or update many people, in order (managers first); stops at the first error
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: { people: { type: array, maxItems: 2000, items: { allOf: [{ $ref: '#/components/schemas/PersonInput' }, { type: object, required: [code], properties: { code: { type: string } } }] } } }
+      responses:
+        '200': { description: Counts, content: { application/json: { schema: { type: object, properties: { created: { type: integer }, updated: { type: integer } } } } } }
+        '400': { description: 'Error naming the failing item, plus the counts applied before it' }
+  /api/v1/integration/sso:
+    post:
+      summary: One-time sign-in link (60 s, one use)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string }
+                portal: { enum: [employee, manager], default: employee }
+                path: { type: string, example: /me/leave }
+      responses:
+        '200': { description: Redirect the browser to url, content: { application/json: { schema: { type: object, properties: { url: { type: string }, expiresAt: { type: integer } } } } } }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/v1/integration/presence:
+    get:
+      summary: Who is in right now
+      responses:
+        '200':
+          description: Presence
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  date: { type: string }
+                  counts: { type: object, additionalProperties: { type: integer } }
+                  people:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        code: { type: string }
+                        name: { type: string }
+                        office: { type: string }
+                        state: { enum: [in, on-break, left, not-in, on-leave, day-off] }
+                        since: { type: [integer, 'null'] }
+                        workedMin: { type: integer }
+  /api/v1/integration/attendance:
+    get:
+      summary: Daily attendance rows (max 92 days)
+      parameters:
+        - { name: from, in: query, required: true, schema: { type: string, format: date } }
+        - { name: to, in: query, required: true, schema: { type: string, format: date } }
+        - { name: code, in: query, schema: { type: string } }
+      responses:
+        '200': { description: 'Rows: code, date, state, targetMin, workedMin, breakMin, firstIn, lastOut, autoClosed, leave, holiday' }
+        '400': { $ref: '#/components/responses/Error' }
+  /api/v1/integration/events:
+    get:
+      summary: Events after a sequence number (in memory, last 1000)
+      parameters:
+        - { name: after, in: query, schema: { type: integer, default: 0 } }
+        - { name: limit, in: query, schema: { type: integer, default: 100, maximum: 500 } }
+      responses:
+        '200': { description: Events, content: { application/json: { schema: { type: object, properties: { events: { type: array, items: { $ref: '#/components/schemas/Event' } }, next: { type: integer } } } } } }
+  /api/v1/integration/webhooks/test:
+    post:
+      summary: Send a ping event to the webhook URL(s)
+      responses:
+        '200': { description: The event sent }
+  /metrics:
+    get:
+      summary: Prometheus metrics (token, unless SYNQ_METRICS_PUBLIC=1)
+      responses:
+        '200': { description: text/plain; version=0.0.4 }
+  /api/health:
+    get:
+      summary: Health (no token)
+      security: []
+      responses:
+        '200': { description: OK }
+        '503': { description: Database unreadable }

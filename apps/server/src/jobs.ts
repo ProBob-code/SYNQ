@@ -7,14 +7,17 @@ import { RULES, ymd } from "@synq/core";
 import type { Live } from "./state";
 import type { Config } from "./config";
 import { runBackup } from "./backup";
+import type { Hub } from "./hub";
 
-export function startJobs(cfg: Config, live: Live, log: (msg: string) => void = console.log) {
+export function startJobs(cfg: Config, live: Live, log: (msg: string) => void = console.log, hub?: Hub) {
   const safe = (name: string, fn: () => unknown) => {
     try {
       const r = fn();
       if (r) log(`[job] ${name}: ${typeof r === "number" ? r : "done"}`);
+      if (hub) hub.jobs[name] = { lastRun: Date.now(), ok: true, result: r === true ? "ran" : r ? String(r) : "nothing to do" };
     } catch (e) {
       log(`[job] ${name} failed: ${(e as Error).message}`);
+      if (hub) hub.jobs[name] = { lastRun: Date.now(), ok: false, result: (e as Error).message };
     }
   };
 
@@ -37,7 +40,10 @@ export function startJobs(cfg: Config, live: Live, log: (msg: string) => void = 
     // Monday 09:00: weekly nudge.
     if (d.getDay() === 1 && h >= 9) safe("nudge", () => onceFor("nudge", today, () => jobWeeklyNudge(t)));
     // 02:00: backup of the database file.
-    if (h >= 2) safe("backup", () => onceFor("backup", today, () => runBackup(cfg, live)));
+    if (h >= 2) safe("backup", () => onceFor("backup", today, () => {
+      const file = runBackup(cfg, live);
+      if (hub) hub.lastBackup = { at: Date.now(), file };
+    }));
   };
 
   tick();

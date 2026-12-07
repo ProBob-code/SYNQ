@@ -105,12 +105,37 @@ In Codex, mention the skill with `$synq` or pick it from `/skills`. ChatGPT
 in the browser cannot run local commands, so it cannot run the skill; use the
 CLI below instead.
 
+## Add attendance to your product
+
+Already have a product (an HR tool, an intranet, a field-service app)? Add SYNQ attendance in **three commands**, with no RFID hardware:
+
+```bash
+git clone https://github.com/ProBob-code/SYNQ.git ~/synq && cd ~/synq && npm ci && npm run build
+cd ~/code/your-product && node ~/synq/bin/synq.mjs init     # writes synq/: secrets, compose file, client, next steps
+docker compose -f synq/docker-compose.yml up -d --build     # or: node ~/synq/bin/synq.mjs serve
+```
+
+Your backend then:
+
+1. **Syncs users** with `upsertPerson(id, …)`.
+2. **Adds an "Attendance" link** using a one-time sign-in link, so there is no second password.
+3. **Shows who is in** with `presence()`.
+4. **Receives signed webhooks** such as `attendance.checked_in`.
+
+SYNQ brings the screens, the phone check-in, the monthly hours, leave and month close. Admins also get a **System** page, and you get `/metrics` for Prometheus and `/api/health` for uptime checks. Clients for JS and Python are in [sdk/](sdk/). A runnable example product is in [examples/host-app](examples/host-app/server.mjs).
+
+The whole path is tested: `npm run test:e2e` starts a real SYNQ and the example product. It then signs in through the product, registers a phone with a passkey, checks in, verifies the webhooks, scrapes the metrics and restarts SYNQ.
+
+**Guide:** [docs/integrate.md](docs/integrate.md). **API spec:** [docs/integration-openapi.yaml](docs/integration-openapi.yaml). Or ask your agent: `/synq add to my product`.
+
 ## The `synq` command
 
 Everything the skill does is also a plain command (`npm run synq -- <cmd>` or `node bin/synq.mjs <cmd>`):
 
 ```
 synq demo [--share]            demo at :5173 (--share: built demo on :4173 for phones on your network)
+synq init [dir] [--webhook URL] add SYNQ to your product: secrets, compose file, client, next steps
+synq serve [--env synq/.env]   run SYNQ for that product without Docker
 synq docker [up|down|reset|logs]
 synq setup [flags]             first-time setup of a real server — see docs/deploy.md
 synq start                     run the real server
@@ -190,12 +215,14 @@ apps/server/        the server: HTTP API (Hono), passkeys (@simplewebauthn/serve
 deploy/             Dockerfile, docker-compose, Linux systemd + nginx, Windows service + IIS
 skills/synq/        the /synq agent skill
 bin/synq.mjs        the synq command
-docs/               deploy guide, pilot runbook, privacy inventory, legal templates, Skills API + OpenAPI
+sdk/                clients for your product's backend (JS, Python): people sync, sign-in links, presence, webhooks
+examples/host-app/  a sample product with SYNQ added: what `synq init` + four calls look like
+docs/               integration guide, deploy guide, pilot runbook, privacy inventory, legal templates, Skills API + OpenAPI
 ```
 
 **Wanted next** (good first contributions): email / Teams / Slack delivery for
 notifications · OpenID Connect sign-in for managers · payroll connectors beyond
-the SAP file · the `month.locked` webhook · offices in several time zones on one
+the SAP file · offices in several time zones on one
 server · translations · an importer for RFID-system exports.
 
 ## Contributing

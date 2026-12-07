@@ -9,3 +9,8 @@ apps/server/data
 backups
 .git
 *.pdf
+secrets.txt
+config.json
+deploy/tls
+synq
+.env

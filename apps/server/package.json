@@ -9,7 +9,8 @@
     "setup": "tsx src/setup.ts",
     "backup": "tsx src/backup.ts",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit -p ."
+    "typecheck": "tsc --noEmit -p .",
+    "e2e": "tsx test/e2e/run.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",

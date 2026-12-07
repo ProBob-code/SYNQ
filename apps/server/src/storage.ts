@@ -4,6 +4,8 @@
 // crash never leaves half a write on disk.
 import { DatabaseSync } from "node:sqlite";
 import { createHash } from "node:crypto";
+import { mkdirSync } from "node:fs";
+import { dirname } from "node:path";
 import { COLLECTIONS, type DB } from "@synq/engine";
 
 const CHUNK = 512 * 1024;
@@ -13,6 +15,7 @@ export class Storage {
   private hashes = new Map<string, string>();
 
   constructor(file: string) {
+    mkdirSync(dirname(file), { recursive: true, mode: 0o700 }); // first start: the data folder may not exist yet
     this.sql = new DatabaseSync(file);
     this.sql.exec(`
       PRAGMA journal_mode = WAL;

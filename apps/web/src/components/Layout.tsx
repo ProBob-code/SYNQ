@@ -95,6 +95,7 @@ export function Layout() {
             {!has("hr") && <NavItem to="/projects" icon="star">Projects & splits</NavItem>}
             <NavItem to="/admin/privacy" icon="shield">Data we keep</NavItem>
             <NavItem to="/admin/api" icon="send">Skills API</NavItem>
+            <NavItem to="/admin/system" icon="chart">System</NavItem>
             <NavItem to="/admin/audit" icon="log">Audit log</NavItem>
           </nav>
         )}

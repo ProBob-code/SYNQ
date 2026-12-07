@@ -15,3 +15,5 @@ backups/
 
 secrets.txt
 deploy/tls/
+__pycache__/
+*.pyc

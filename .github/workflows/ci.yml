@@ -16,8 +16,8 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: npm
@@ -26,9 +26,40 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: node bin/synq.mjs doctor --ci
+      # Real processes: synq init → synq serve → example product → SSO, passkey phone, check-in, webhooks, metrics, restart.
+      - run: npm run e2e -w @synq/server
 
   docker:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: docker build -f deploy/Dockerfile -t synq:ci .
+
+  # The same end-to-end path with SYNQ in Docker, exactly as `synq init` sets it up for a product.
+  e2e-docker:
+    runs-on: ubuntu-latest
+    env:
+      PRODUCT: ${{ runner.temp }}/acme
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - name: synq init in a sample product
+        run: |
+          mkdir -p "$PRODUCT" && echo '{"name":"acme-workspace"}' > "$PRODUCT/package.json"
+          node bin/synq.mjs init "$PRODUCT" --source local --webhook http://host.docker.internal:3999/hooks/synq --office "Acme HQ"
+      - name: docker compose up
+        run: docker compose -f "$PRODUCT/synq/docker-compose.yml" up -d --build
+      - name: end-to-end against the container
+        run: npm run e2e -w @synq/server -- --external
+        env:
+          E2E_ENV: ${{ runner.temp }}/acme/synq/.env
+          HOST_APP_PORT: "3999"
+          E2E_RESTART_CMD: docker compose -f "${{ runner.temp }}/acme/synq/docker-compose.yml" restart synq
+      - name: container logs
+        if: always()
+        run: docker compose -f "$PRODUCT/synq/docker-compose.yml" logs --no-color | tail -200

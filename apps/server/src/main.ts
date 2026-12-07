@@ -17,6 +17,8 @@ const host = process.env.HOST ?? "0.0.0.0";
 const webDist = resolve(process.env.SYNQ_WEB_DIST ?? join(import.meta.dirname, "../../web/dist"));
 const tlsCert = process.env.SYNQ_TLS_CERT;
 const tlsKey = process.env.SYNQ_TLS_KEY;
+// Sites allowed to show SYNQ in an <iframe> (e.g. your product's dashboard).
+const embedOrigins = (process.env.SYNQ_EMBED_ORIGINS ?? "").split(",").map((x) => x.trim().replace(/\/$/, "")).filter(Boolean);
 let app: Hono;
 let onShutdown = () => {};
 
@@ -35,13 +37,27 @@ if (mode === "demo") {
   const { startState } = await import("./state");
   const { createApp } = await import("./app");
   const { startJobs } = await import("./jobs");
+  const { createHub } = await import("./hub");
+  const { Storage } = await import("./storage");
+  // First start of a container / host product: create the organisation from SYNQ_* variables.
+  if (cfg.autoSetup && !(existsSync(cfg.dbFile) && new Storage(cfg.dbFile).load())) {
+    const { createOrg, orgFromEnv } = await import("./bootstrap");
+    const org = orgFromEnv();
+    const { adminLink } = createOrg(cfg, org);
+    console.log(`SYNQ first start: created "${org.officeName}" with admin ${org.admin.name} (code ${org.admin.code}).`);
+    console.log(`  Admin sign-in key, one use within 24 h: ${adminLink}`);
+    console.log(`  Or sign the admin in from your product: POST /api/v1/integration/sso {"code":"${org.admin.code}","portal":"manager"}`);
+  }
+  const hub = createHub(cfg);
   const live = startState(cfg, {
     // In-app notifications are always written. Hook company email / Teams here when IT provides them.
     onDeliver: (n) => { if (process.env.SYNQ_LOG_NOTIFICATIONS) console.log(`[notify] ${n.channel} → ${n.employeeId}: ${n.title}`); },
+    onCommit: hub.onCommit,
   });
-  app = createApp(cfg, { version: live.version });
-  const stopJobs = startJobs(cfg, live);
-  onShutdown = () => { stopJobs(); live.storage.close(); };
+  app = createApp(cfg, { version: live.version, hub });
+  const stopJobs = startJobs(cfg, live, console.log, hub);
+  onShutdown = () => { stopJobs(); hub.stop(); live.storage.close(); };
+  if (hub.webhooks.enabled) console.log(`Webhooks → ${hub.webhooks.targets.length} URL(s)`);
   console.log(`SYNQ pilot mode · public URL ${cfg.origin} · data ${cfg.dataDir} · TZ ${cfg.timezone}`);
   if (!cfg.origin.startsWith("https://") && cfg.rpId !== "localhost") console.warn("Phones need HTTPS (and a host name, not an IP) for fingerprint / PIN sign-in. Set SYNQ_ORIGIN to the https:// address.");
 }
@@ -58,17 +74,18 @@ const inlineHashes = [...indexHtml.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]
 const csp = [
   "default-src 'self'", `script-src 'self' ${inlineHashes.join(" ")}`.trim(), "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:", "connect-src 'self'", "font-src 'self' data:", "media-src 'self' blob:", "worker-src 'self' blob:",
-  "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'",
+  "object-src 'none'", "base-uri 'self'", "form-action 'self'",
+  `frame-ancestors ${embedOrigins.length ? ["'self'", ...embedOrigins].join(" ") : "'none'"}`,
 ].join("; ");
 const site = new Hono();
 site.use("*", async (c, next) => {
   await next();
   c.header("content-security-policy", csp);
   c.header("x-content-type-options", "nosniff");
-  c.header("x-frame-options", "DENY");
+  if (!embedOrigins.length) c.header("x-frame-options", "DENY");
   c.header("referrer-policy", "no-referrer");
   c.header("permissions-policy", "geolocation=(self), camera=(self), microphone=(), payment=(), usb=()");
-  c.header("cross-origin-opener-policy", "same-origin");
+  if (!embedOrigins.length) c.header("cross-origin-opener-policy", "same-origin");
   if (c.req.url.startsWith("https://") || c.req.header("x-forwarded-proto") === "https") c.header("strict-transport-security", "max-age=31536000");
 });
 site.route("/", app);

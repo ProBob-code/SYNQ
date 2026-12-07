@@ -30,7 +30,9 @@ apps/web/           React 19 + Vite UI (employee, manager, HR, admin, phone). De
 apps/server/        Hono server: passkeys (@simplewebauthn), node:sqlite storage, jobs, backups, setup CLI + e2e tests
 deploy/             Dockerfile, docker-compose, systemd + nginx, Windows service + IIS
 skills/synq/        the /synq agent skill (Claude Code, Codex and other Agent-Skills tools)
-bin/synq.mjs        the synq CLI the installer and the skill use
+bin/synq.mjs        the synq CLI the installer and the skill use (init/serve add SYNQ to another product)
+sdk/js, sdk/python  dependency-free clients for a host product's backend — keep them in step with apps/server/src/integration.ts
+examples/host-app/  sample host product; apps/server/test/e2e/run.ts drives it against a real SYNQ
 docs/               deploy guide, pilot runbook, privacy inventory, legal drafts, Skills API + OpenAPI
 ```
 
@@ -42,7 +44,8 @@ npm run dev            # demo at http://localhost:5173, fictional data, no serve
 npm test               # core rule tests + end-to-end server tests (real WebAuthn signatures, SQLite)
 npm run typecheck      # all four workspaces
 npm run build          # web build into apps/web/dist
-node bin/synq.mjs help # the CLI: demo, docker, setup, start, doctor, update, skill install
+npm run test:e2e       # real processes: synq init → serve → example product → SSO, passkey, check-in, webhooks, metrics, restart
+node bin/synq.mjs help # the CLI: demo, docker, init, serve, setup, start, doctor, update, skill install
 ```
 
 Run `npm run typecheck && npm test` before every commit. Both must pass.

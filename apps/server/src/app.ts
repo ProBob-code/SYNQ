@@ -17,16 +17,21 @@ import { getConnInfo } from "@hono/node-server/conninfo";
 import { clockChallenge, parseClockRecord, ymd } from "@synq/core";
 import type { Config } from "./config";
 import { authenticatorName, cleanClientDetails, cleanGeoError, cleanLocation } from "./device";
+import { createHub, type Hub } from "./hub";
+import { integrationRoutes } from "./integration";
 
 const SESSION_COOKIE = "synq_session";
 const SESSION_HOURS = 12;
 
 type Challenge = { challenge: string; purpose: "signin" | "register" | "portal-register"; expires: number; token?: string; employeeId?: string; portal?: Portal };
 
-export function createApp(cfg: Config, opts: { version: () => number } ) {
+export function createApp(cfg: Config, opts: { version: () => number; hub?: Hub }) {
   const app = new Hono();
+  const hub = opts.hub ?? createHub(cfg);
   const challenges = new Map<string, Challenge>();
   const secure = cfg.origin.startsWith("https://");
+  // Shown inside another site's <iframe>: the session cookie must be sent cross-site (HTTPS only).
+  const sameSite = secure && cfg.embedOrigins.length ? "None" : "Lax";
 
   // ───── client address & rate limits ─────
   // X-Forwarded-For is typed by the client unless our own proxy sets it, so it is only believed when
@@ -68,7 +73,7 @@ export function createApp(cfg: Config, opts: { version: () => number } ) {
   const startSession = (c: Context, employeeId: string, portal: Portal) => {
     const exp = Date.now() + SESSION_HOURS * 3600_000;
     const v = `${employeeId}.${portal}.${exp}`;
-    setCookie(c, SESSION_COOKIE, `${v}.${sign(v)}`, { httpOnly: true, secure, sameSite: "Lax", path: "/", maxAge: SESSION_HOURS * 3600 });
+    setCookie(c, SESSION_COOKIE, `${v}.${sign(v)}`, { httpOnly: true, secure, sameSite, path: "/", maxAge: SESSION_HOURS * 3600 });
   };
   const session = (c: Context): { id: string; portal: Portal } | null => {
     const raw = getCookie(c, SESSION_COOKIE);
@@ -108,7 +113,11 @@ export function createApp(cfg: Config, opts: { version: () => number } ) {
   // ───── public ─────
   app.get("/api/config", (c) => c.json({ app: "synq", rpId: cfg.rpId, sapMode: cfg.sapMode, serverNow: Date.now() }));
   app.get("/api/version", (c) => c.json({ version: opts.version() }));
-  app.get("/api/health", (c) => c.json({ ok: true, version: opts.version(), time: new Date().toISOString() }));
+  app.get("/api/health", (c) => {
+    let dbOk = true;
+    try { getDb(); } catch { dbOk = false; }
+    return c.json({ ok: dbOk, version: opts.version(), time: new Date().toISOString(), uptimeSec: Math.round((Date.now() - hub.startedAt) / 1000) }, dbOk ? 200 : 503);
+  });
 
   // ───── passkey sign-in ─────
   /** Sign in to a portal with an Employee ID and the device's passkey. */
@@ -396,6 +405,9 @@ export function createApp(cfg: Config, opts: { version: () => number } ) {
     const r = skillmapApi(getDb(), path, new URL(c.req.url).searchParams);
     return c.json(r.body as object, r.status as 200);
   });
+
+  // ───── host-product integration, SSO links, monitoring ─────
+  integrationRoutes(app, cfg, hub, { startSession, session, version: opts.version });
 
   app.all("/api/*", (c) => c.json({ error: "Not found." }, 404));
   return app;

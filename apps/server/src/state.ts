@@ -11,7 +11,7 @@ export interface Live {
   version: () => number;
 }
 
-export function startState(cfg: Config, opts: { now?: () => number; initial?: DB; onDeliver?: (n: { employeeId: string; title: string; body: string; channel: string }) => void } = {}): Live {
+export function startState(cfg: Config, opts: { now?: () => number; initial?: DB; onDeliver?: (n: { employeeId: string; title: string; body: string; channel: string }) => void; onCommit?: (prev: DB, next: DB) => void } = {}): Live {
   const storage = new Storage(cfg.dbFile);
   let db = storage.load() ?? opts.initial ?? null;
   if (!db) throw new Error(`No SYNQ data in ${cfg.dbFile}. Run "npm run setup" first.`);
@@ -29,7 +29,9 @@ export function startState(cfg: Config, opts: { now?: () => number; initial?: DB
         const r = fn(working);
         working.version = (db!.version ?? 0) + 1;
         storage.save(working);
+        const prev = db!;
         db = working;
+        if (opts.onCommit) try { opts.onCommit(prev, db); } catch (err) { console.error("[events]", err); }
         return r;
       } finally {
         working = null;

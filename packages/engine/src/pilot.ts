@@ -15,7 +15,7 @@ export interface PilotConfig {
 export function createPilotDb(cfg: PilotConfig, nowMs: number): { db: DB; enrollment: Enrollment } {
   if (!cfg.offices.length) throw new Error("At least one office is needed.");
   // Until the office location is set, scans record the phone's location but are not refused.
-  const offices: Office[] = cfg.offices.map((o) => ({ id: o.id, name: o.name, timezone: o.timezone ?? "Asia/Kolkata", workStart: o.workStart ?? "09:00", ...(o.geo ? { geo: o.geo, locationPolicy: "enforce" as const } : { locationPolicy: "record" as const }) }));
+  const offices: Office[] = cfg.offices.map((o) => ({ id: o.id, name: o.name, timezone: o.timezone ?? "UTC", workStart: o.workStart ?? "09:00", ...(o.geo ? { geo: o.geo, locationPolicy: "enforce" as const } : { locationPolicy: "record" as const }) }));
   const adminId = randomId("u");
   const enrollment: Enrollment = {
     token: randomId("en") + randomId(""),

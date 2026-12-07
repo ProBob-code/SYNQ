@@ -24,6 +24,7 @@ import TeamToday from "./pages/manager/TeamToday";
 import { Holidays, LeaveBalances, LeaveTypes, MonthClose, SapSync } from "./pages/hr/Hr";
 import { Audit, Offices, People, Privacy, Projects } from "./pages/admin/Admin";
 import ApiPage from "./pages/admin/ApiPage";
+import SystemPage from "./pages/admin/System";
 import { PhoneDemo, Overview, SkillSearch } from "./pages/shared/Shared";
 import { EnrollPage, LegalPage, PhoneHomePage, PrivacyPage } from "./pages/phone";
 
@@ -93,6 +94,7 @@ function App() {
           <Route path="/admin/offices" element={<Guard roles={["admin", "hr"]}><Offices /></Guard>} />
           <Route path="/admin/privacy" element={<Guard role="admin"><Privacy /></Guard>} />
           <Route path="/admin/api" element={<Guard role="admin"><ApiPage /></Guard>} />
+          <Route path="/admin/system" element={<Guard roles={["admin", "hr"]}><SystemPage /></Guard>} />
           <Route path="/admin/audit" element={<Guard roles={["admin", "hr"]}><Audit /></Guard>} />
           <Route path="/skills" element={<SkillSearch />} />
           {demo && <Route path="/phone-demo" element={<PhoneDemo />} />}

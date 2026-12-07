@@ -1,6 +1,6 @@
 ---
 name: synq
-description: Run, deploy and build on SYNQ, the open-source attendance and work-hours system that replaces RFID card readers with staff's own phones (passkey unlock + GPS, breaks, monthly hours balance, leave, month close, payroll export). Use when someone types "/synq", or asks to start the SYNQ demo, set up or deploy SYNQ for an office, check a SYNQ install, update SYNQ, or add a feature, rule, integration or connector to SYNQ.
+description: Run, deploy and build on SYNQ, the open-source attendance and work-hours system that replaces RFID card readers with staff's own phones (passkey unlock + GPS, breaks, monthly hours balance, leave, month close, payroll export). Use when someone types "/synq", or asks to start the SYNQ demo, add attendance to their own product or app, set up or deploy SYNQ for an office, check a SYNQ install, update SYNQ, or add a feature, rule, integration or connector to SYNQ.
 ---
 
 # /synq
@@ -39,7 +39,8 @@ the result in two or three lines, and offer the menu below.
 | `setup`, `deploy`, "for my office", "production", "pilot" | §5 Real deployment |
 | `doctor`, "check", "is it working" | `synq doctor`; fix what it reports |
 | `update`, "upgrade" | `synq update`, then `synq doctor` |
-| `build …`, `add …`, "feature", "integration", "connector", a rule change | §6 Build on SYNQ |
+| "add to my product", "integrate", "embed", "use SYNQ in my app", `init` | §5b Add SYNQ to their product |
+| `build …`, `add …`, "feature", "connector", a rule change in SYNQ itself | §6 Build on SYNQ |
 | `contribute`, "send it upstream", "open a PR" | §7 Contribute |
 | a question about how SYNQ works | Answer from `SYNQ/README.md`, `SYNQ/AGENTS.md` and `SYNQ/docs/`; quote file paths |
 
@@ -86,6 +87,33 @@ Never print or commit `data/config.json`.
 Finish by pointing them at `SYNQ/docs/pilot-runbook.md` (day-1 phone
 registration, month close, go / no-go) and `SYNQ/docs/privacy.md` plus
 `SYNQ/docs/legal/` (drafts HR and legal must review before real use).
+
+## 5b. Add SYNQ to their product
+
+Use this when they have their own product (the current directory, or one they name) and want attendance inside it. SYNQ stays a separate service. Their product talks to it over HTTP. Read `SYNQ/docs/integrate.md` first.
+
+1. **Generate the setup.** Run `synq init <their product folder>`.
+   - If their app runs on this machine and SYNQ will be in Docker, add `--webhook http://host.docker.internal:<app port>/<path>`.
+   - If they deploy over HTTPS, add `--url https://…`.
+   - It writes `synq/.env` (secrets, git-ignored), `synq/docker-compose.yml`, a client (`synq/synq.mjs` or `synq/synq_client.py`) and `synq/README.md`. Never print or commit the secrets in `synq/.env`.
+2. **Start SYNQ.** Run `docker compose -f synq/docker-compose.yml up -d --build`, or `synq serve` without Docker. Wait for `<SYNQ_URL>/api/health`.
+3. **Wire it into their backend, in their code style and framework:**
+   - call `upsertPerson` / `deactivatePerson` where users are created, changed or removed, plus a one-off `syncPeople` of existing users with managers first;
+   - add an "Attendance" route that redirects to `signInLink(currentUser.id, { portal })`;
+   - add a webhook endpoint that checks `verifyWebhook` on the **raw** body and de-duplicates by `event.id`;
+   - optionally, a "who is in" widget using `presence()`, called server-side only.
+   
+   Load `SYNQ_URL`, `SYNQ_INTEGRATION_TOKEN` and `SYNQ_WEBHOOK_SECRET` from their env or config, not from code.
+4. **Prove it works.**
+   - `curl -H "Authorization: Bearer $SYNQ_INTEGRATION_TOKEN" $SYNQ_URL/api/v1/integration/status` (read the token from the file inside the command, don't echo it);
+   - then create a sign-in link for a synced user and open it;
+   - then `POST /api/v1/integration/webhooks/test` and confirm their endpoint got a `ping`.
+5. **Tell them the next steps:**
+   - each person registers their phone once (QR on first sign-in) and their manager approves it;
+   - for production, put SYNQ on HTTPS (`docs/deploy.md`);
+   - monitor it with Admin → System, `/metrics` and `/api/health`.
+
+`SYNQ/examples/host-app/server.mjs` is a complete small example of steps 3 and 4.
 
 ## 6. Build on SYNQ
 
