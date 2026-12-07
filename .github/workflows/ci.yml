@@ -38,8 +38,6 @@ jobs:
   # The same end-to-end path with SYNQ in Docker, exactly as `synq init` sets it up for a product.
   e2e-docker:
     runs-on: ubuntu-latest
-    env:
-      PRODUCT: ${{ runner.temp }}/acme
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -50,16 +48,16 @@ jobs:
       - run: npm run build
       - name: synq init in a sample product
         run: |
+          PRODUCT="$RUNNER_TEMP/acme"
           mkdir -p "$PRODUCT" && echo '{"name":"acme-workspace"}' > "$PRODUCT/package.json"
           node bin/synq.mjs init "$PRODUCT" --source local --webhook http://host.docker.internal:3999/hooks/synq --office "Acme HQ"
       - name: docker compose up
-        run: docker compose -f "$PRODUCT/synq/docker-compose.yml" up -d --build
+        run: docker compose -f "$RUNNER_TEMP/acme/synq/docker-compose.yml" up -d --build
       - name: end-to-end against the container
-        run: npm run e2e -w @synq/server -- --external
-        env:
-          E2E_ENV: ${{ runner.temp }}/acme/synq/.env
-          HOST_APP_PORT: "3999"
-          E2E_RESTART_CMD: docker compose -f "${{ runner.temp }}/acme/synq/docker-compose.yml" restart synq
+        run: |
+          export E2E_ENV="$RUNNER_TEMP/acme/synq/.env" HOST_APP_PORT=3999
+          export E2E_RESTART_CMD="docker compose -f '$RUNNER_TEMP/acme/synq/docker-compose.yml' restart synq"
+          npm run e2e -w @synq/server -- --external
       - name: container logs
         if: always()
-        run: docker compose -f "$PRODUCT/synq/docker-compose.yml" logs --no-color | tail -200
+        run: docker compose -f "$RUNNER_TEMP/acme/synq/docker-compose.yml" logs --no-color | tail -200
