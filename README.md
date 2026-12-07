@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-2fb3a6"></a>
-  <a href="https://github.com/ProBob-code/SYNQ/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ProBob-code/SYNQ/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/ProBob-code/SYNQ/actions/workflows/ci.yml?query=branch%3Amain"><img alt="CI" src="https://github.com/ProBob-code/SYNQ/actions/workflows/ci.yml/badge.svg?branch=main"></a>
   <img alt="Self-hosted" src="https://img.shields.io/badge/self--hosted-one%20Node%20process%20%2B%20SQLite-25607a">
   <img alt="Agent skill" src="https://img.shields.io/badge/agent%20skill-%2Fsynq-1b2a41">
 </p>
@@ -29,6 +29,7 @@ app you host yourself.**
 - **Hours that add up.** Breaks, an 8-hour day target with no hard cut-off, a monthly balance where long days cover short ones, leave with balances and approvals, forgotten check-outs handled.
 - **Month close and payroll.** Employee submits, manager approves, HR locks; a payroll upload file (SAP format today) and an Excel export.
 - **Skills evidence.** Approved project hours are served by a read-only Skills API to any skills, resourcing or HR platform.
+- **Plugs into your product.** `synq init` in your app's folder, four API calls, and your product has attendance with signed webhooks, a dashboard and monitoring. [How →](#add-attendance-to-your-product)
 - **Yours to run.** One Node.js process and one SQLite file. No cloud, no telemetry, no per-seat fees.
 
 ## RFID vs SYNQ
@@ -96,6 +97,7 @@ The installer adds a `synq` skill (standard `SKILL.md` format) to
 | `/synq` | Checks your install and shows what you can do |
 | `/synq demo` | Starts the demo and walks you through it |
 | `/synq docker` | Runs the shared demo in Docker |
+| `/synq add to my product` | Runs `synq init` in your project and wires the sync, the Attendance link and the webhook into your code |
 | `/synq setup` | Guides a real deployment for your office: HTTPS name, office location, first admin |
 | `/synq build <feature>` | Adds a feature the SYNQ way — rule, role check, audit, UI and tests — e.g. `/synq build Slack notifications` |
 | `/synq update` | Pulls the latest SYNQ, rebuilds, refreshes the skill |
@@ -107,26 +109,167 @@ CLI below instead.
 
 ## Add attendance to your product
 
-Already have a product (an HR tool, an intranet, a field-service app)? Add SYNQ attendance in **three commands**, with no RFID hardware:
+Already have a product, such as an HR tool, an intranet, a field-service app or a SaaS for your customers? SYNQ can be its attendance system. SYNQ runs as a small service **next to** your product, the way Postgres or Redis does. Your product keeps its own users and sign-in, and SYNQ brings the rest:
 
-```bash
-git clone https://github.com/ProBob-code/SYNQ.git ~/synq && cd ~/synq && npm ci && npm run build
-cd ~/code/your-product && node ~/synq/bin/synq.mjs init     # writes synq/: secrets, compose file, client, next steps
-docker compose -f synq/docker-compose.yml up -d --build     # or: node ~/synq/bin/synq.mjs serve
+- phone check-in;
+- breaks and hours;
+- leave and month close;
+- the employee and manager screens;
+- monitoring.
+
+Your backend talks to it over HTTP with one token.
+
+```
+ your product ──── people sync · sign-in links · presence ────▶ SYNQ ◀──── staff phones (passkey + GPS)
+      ▲                                                          │
+      └────────────── signed webhooks: attendance.checked_in … ──┘
 ```
 
-Your backend then:
+### 1. Set it up (3 commands)
 
-1. **Syncs users** with `upsertPerson(id, …)`.
-2. **Adds an "Attendance" link** using a one-time sign-in link, so there is no second password.
-3. **Shows who is in** with `presence()`.
-4. **Receives signed webhooks** such as `attendance.checked_in`.
+```bash
+# once: get SYNQ
+git clone https://github.com/ProBob-code/SYNQ.git ~/synq && cd ~/synq && npm ci && npm run build
 
-SYNQ brings the screens, the phone check-in, the monthly hours, leave and month close. Admins also get a **System** page, and you get `/metrics` for Prometheus and `/api/health` for uptime checks. Clients for JS and Python are in [sdk/](sdk/). A runnable example product is in [examples/host-app](examples/host-app/server.mjs).
+# in YOUR product's folder
+node ~/synq/bin/synq.mjs init --webhook http://host.docker.internal:3000/hooks/synq
 
-The whole path is tested: `npm run test:e2e` starts a real SYNQ and the example product. It then signs in through the product, registers a phone with a passkey, checks in, verifies the webhooks, scrapes the metrics and restarts SYNQ.
+# start SYNQ next to your product
+docker compose -f synq/docker-compose.yml up -d --build      # or, without Docker: node ~/synq/bin/synq.mjs serve
+```
 
-**Guide:** [docs/integrate.md](docs/integrate.md). **API spec:** [docs/integration-openapi.yaml](docs/integration-openapi.yaml). Or ask your agent: `/synq add to my product`.
+On Windows, use `$HOME\synq` instead of `~/synq`.
+
+`synq init` writes a `synq/` folder into your product:
+
+| File | What it is |
+|---|---|
+| `synq/.env` | Settings and freshly generated secrets (integration token, webhook secret, session secret). It is git-ignored, and `init` also adds it to your `.gitignore`. |
+| `synq/docker-compose.yml` | SYNQ as one container with a data volume and a health check. |
+| `synq/synq.mjs` or `synq/synq_client.py` | A dependency-free client for your backend. The language is detected; force it with `--lang js` or `--lang python`. |
+| `synq/README.md` | These next steps, written for your stack. |
+
+On first start SYNQ creates the organisation, an office and a first admin on its own, then serves at **http://localhost:8090**.
+
+| `init` option | Use it to |
+|---|---|
+| `--webhook <url>` | Say where SYNQ sends events. From Docker, your app on the same machine is `host.docker.internal`, not `localhost`. |
+| `--url https://attendance.example.com` | Set SYNQ's public address. Phones need HTTPS for passkeys. |
+| `--embed https://app.example.com` | Allow your product to show SYNQ screens in an `<iframe>`. |
+| `--port 8090` | Choose the port. |
+| `--office "HQ"` | Name the first office. |
+| `--admin-code <your user id>` | Make the first admin one of your users. |
+| `--source git` | Build the image from GitHub instead of your local checkout. |
+
+### 2. Connect your backend (four calls)
+
+Set `SYNQ_URL`, `SYNQ_INTEGRATION_TOKEN` and `SYNQ_WEBHOOK_SECRET` from `synq/.env` in your backend's environment. These calls are server-side only: never send the token to a browser.
+
+**JavaScript / TypeScript** (Node 18+, Deno, Bun):
+
+```js
+import { createSynq, verifyWebhook } from "./synq/synq.mjs";
+const synq = createSynq({ url: process.env.SYNQ_URL, token: process.env.SYNQ_INTEGRATION_TOKEN });
+
+// 1. Keep people in step with your users (on sign-up, profile change, offboarding)
+await synq.upsertPerson(user.id, { name: user.name, email: user.email, manager: user.managerId, roles: user.isManager ? ["manager"] : [] });
+await synq.syncPeople(allUsers.map((u) => ({ code: u.id, name: u.name, manager: u.managerId })));  // first time: everyone, managers first
+await synq.deactivatePerson(user.id);            // they left: access and phone removed at once, history kept
+
+// 2. An "Attendance" menu item: one-time sign-in link (60 s, single use), no second password
+app.get("/attendance", async (req, res) => {
+  const { url } = await synq.signInLink(req.user.id, { portal: req.user.isManager ? "manager" : "employee" });
+  res.redirect(url);
+});
+
+// 3. "Who is in" on your own dashboard
+const { counts, people } = await synq.presence();  // states: in, on-break, left, not-in, on-leave, day-off
+
+// 4. Events: verify the signature on the RAW body, de-duplicate by id
+app.post("/hooks/synq", express.raw({ type: "*/*" }), (req, res) => {
+  const event = verifyWebhook(req.body.toString(), req.get("x-synq-signature"), process.env.SYNQ_WEBHOOK_SECRET);
+  if (!event) return res.sendStatus(401);
+  if (event.type === "attendance.checked_in") { /* event.data.code is your user id */ }
+  res.sendStatus(204);
+});
+```
+
+**Python** (3.8+, standard library only):
+
+```python
+from synq.synq_client import Synq, verify_webhook
+synq = Synq(os.environ["SYNQ_URL"], os.environ["SYNQ_INTEGRATION_TOKEN"])
+
+synq.upsert_person(user.id, name=user.name, email=user.email, manager=user.manager_id)
+url = synq.sign_in_link(user.id, portal="employee")["url"]      # redirect the browser here
+who = synq.presence()
+event = verify_webhook(request.get_data(), request.headers["X-SYNQ-Signature"], os.environ["SYNQ_WEBHOOK_SECRET"])
+```
+
+Any other language works too: it is plain HTTP with a bearer token. See [the API reference](docs/integrate.md#api-reference) and [the OpenAPI spec](docs/integration-openapi.yaml).
+
+**See it working first.** [examples/host-app](examples/host-app/server.mjs) is a small sample product with all four calls. Run it against your SYNQ and open http://localhost:3999:
+
+```bash
+node ~/synq/examples/host-app/server.mjs --env synq/.env
+```
+
+### 3. What your users do
+
+1. Click **Attendance** in your product. They land in SYNQ, already signed in.
+2. **Register their phone once** by scanning a QR code; the phone creates a passkey.
+3. **Their manager approves it.** Your product gets a `device.pending` event.
+4. **From then on they check in and out on the phone** with fingerprint, face or PIN, plus GPS at the office. Your product gets `attendance.checked_in` and `attendance.checked_out`.
+
+Managers, HR and admins use the manager portal: who is in, approvals, month approval, leave, and payroll export.
+
+Your product decides *who* the user is. A check-in still needs **that person's own approved phone** and its unlock, so neither your product nor a stolen session can clock someone in.
+
+### 4. Dashboard and monitoring
+
+| What | Where |
+|---|---|
+| **System page** for admins and HR: health, live counts, scheduled jobs, backups, webhook deliveries and failures | SYNQ → Admin → System |
+| **Health check** for your load balancer or uptime monitor; returns 503 if the database is unreadable | `GET /api/health` |
+| **Prometheus metrics**: present now, check-ins today, pending approvals, webhook deliveries, job runs, last backup | `GET /metrics` (bearer token, or `SYNQ_METRICS_PUBLIC=1`) |
+| **Event feed**, to poll if SYNQ cannot reach your webhook URL | `GET /api/v1/integration/events?after=<seq>` |
+
+**Webhook events:**
+- **attendance:** `checked_in`, `checked_out`, `auto_closed`, `voided`;
+- **leave:** `requested`, `approved`, `rejected`, `cancelled`;
+- **device:** `pending`, `approved`, `revoked`;
+- **location:** `exception`, `decided`;
+- **month:** `submitted`, `approved`, `locked`, `sent`;
+- **person:** `created`, `updated`, `deactivated`, `reactivated`.
+
+Failed deliveries are retried after 5 s, 30 s, 2 min and 10 min.
+
+### 5. Going live
+
+- **Put SYNQ on HTTPS** on its own name, for example `attendance.example.com`. Phones need it for passkeys and GPS. See [docs/deploy.md](docs/deploy.md).
+- **Keep `synq/.env` secret, and back up the `synq-data` volume.** SYNQ also writes a nightly backup.
+- **To update SYNQ,** run `git pull` in `~/synq`, then `docker compose -f synq/docker-compose.yml up -d --build`.
+
+### 6. Test it
+
+```bash
+cd ~/synq && npm run test:e2e
+```
+
+This starts a real SYNQ and the example product. It then checks the whole path:
+1. `synq init`;
+2. sign-in through the product, and that a sign-in link cannot be used twice;
+3. phone registration with a passkey and the manager's approval;
+4. check-in, and refusal of a record altered after signing;
+5. presence on the product's dashboard;
+6. signed webhooks, and rejection of an unsigned one;
+7. `/metrics` and the System page with its role check;
+8. the Python client;
+9. a restart that keeps the data.
+
+CI runs it on Linux, Windows and macOS, and against the Docker container.
+
+Full guide: **[docs/integrate.md](docs/integrate.md)**. Or let your coding agent do it: **`/synq add to my product`**.
 
 ## The `synq` command
 
@@ -187,7 +330,8 @@ npm run synq -- start
 
 ```bash
 npm run typecheck
-npm test         # 27 rule tests + 22 end-to-end server tests (real WebAuthn signatures, SQLite)
+npm test         # 27 rule tests + 33 server tests (real WebAuthn signatures, SQLite, integration API)
+npm run test:e2e # 22 checks with real processes: synq init → SYNQ → example product → phone → webhooks → restart
 ```
 
 The server tests use a software passkey to prove that:
