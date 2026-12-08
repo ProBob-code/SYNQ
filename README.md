@@ -1,36 +1,93 @@
 <p align="center">
-  <img src="brand/synq-logo.svg" width="96" alt="SYNQ logo" />
+  <img src="brand/synq-logo.svg" width="88" alt="SYNQ logo" />
 </p>
 
 <h1 align="center">SYNQ</h1>
 
 <p align="center">
-  <b>Open-source attendance and work hours — without RFID.</b><br/>
-  Staff check in by unlocking the phone they already carry. No card readers, no tags, no biometrics stored.
+  <b>Open-source attendance without RFID.</b><br/>
+  Staff check in by unlocking the phone they already carry.<br/>
+  No card readers, no badges to lose, no biometrics stored, no per-seat fees.
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-2fb3a6"></a>
+  <a href="https://probob-code.github.io/SYNQ/"><b>▶ Try the live demo</b></a> ·
+  <a href="#get-started-in-60-seconds">Get started</a> ·
+  <a href="#add-attendance-to-your-product">Add it to your product</a> ·
+  <a href="docs/deploy.md">Deploy</a>
+</p>
+
+<p align="center">
   <a href="https://github.com/ProBob-code/SYNQ/actions/workflows/ci.yml?query=branch%3Amain"><img alt="CI" src="https://github.com/ProBob-code/SYNQ/actions/workflows/ci.yml/badge.svg?branch=main"></a>
-  <img alt="Self-hosted" src="https://img.shields.io/badge/self--hosted-one%20Node%20process%20%2B%20SQLite-25607a">
-  <img alt="Agent skill" src="https://img.shields.io/badge/agent%20skill-%2Fsynq-1b2a41">
+  <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-2fb3a6"></a>
+  <a href="https://probob-code.github.io/SYNQ/"><img alt="Live demo" src="https://img.shields.io/badge/live%20demo-open-25607a"></a>
+  <img alt="Self-hosted" src="https://img.shields.io/badge/self--hosted-Node%20%2B%20SQLite-1b2a41">
+  <a href="CONTRIBUTING.md"><img alt="PRs welcome" src="https://img.shields.io/badge/PRs-welcome-2fb3a6"></a>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-dark.png">
+    <img src="docs/images/dashboard.png" alt="SYNQ team dashboard: who is in, on a break or not in yet, hours this month per person and average breaks" width="900">
+  </picture>
 </p>
 
 ---
 
-RFID attendance means buying readers for every door, handing out cards that
-get lost, shared and "swiped for a friend", and still typing hours into a
-timesheet at the end of the month. **SYNQ replaces all of it with a free web
-app you host yourself.**
+## Why SYNQ
 
-- **Check in by phone unlock.** One button on the person's own registered phone. The phone checks the fingerprint, face or PIN itself and signs the check-in with a passkey; SYNQ never sees the biometric.
-- **Proxy-proof by design.** A check-in needs *that person's* approved phone *and* its unlock. One GPS reading at the moment of the tap is checked against the office; taps away from the office go to the manager.
-- **Works offline.** No network? The tap is signed and queued on the phone, and uploads later at its real time.
-- **Hours that add up.** Breaks, an 8-hour day target with no hard cut-off, a monthly balance where long days cover short ones, leave with balances and approvals, forgotten check-outs handled.
-- **Month close and payroll.** Employee submits, manager approves, HR locks; a payroll upload file (SAP format today) and an Excel export.
-- **Skills evidence.** Approved project hours are served by a read-only Skills API to any skills, resourcing or HR platform.
-- **Plugs into your product.** `synq init` in your app's folder, four API calls, and your product has attendance with signed webhooks, a dashboard and monitoring. [How →](#add-attendance-to-your-product)
-- **Yours to run.** One Node.js process and one SQLite file. No cloud, no telemetry, no per-seat fees.
+RFID attendance means buying a reader for every door, handing out cards that get lost, shared and "swiped for a friend", and still retyping hours into a timesheet at the end of the month. **SYNQ replaces all of it with a free web app you host yourself.**
+
+| | |
+|---|---|
+| 📱 **Check in by phone unlock** | One button on the person's own registered phone. The phone checks the fingerprint, face or PIN itself and signs the check-in with a passkey. SYNQ never sees the biometric. |
+| 🛡️ **Proxy-proof by design** | A check-in needs *that person's* approved phone *and* its unlock. One GPS reading at the tap is checked against the office; taps from elsewhere go to the manager. |
+| 📶 **Works offline** | No network? The tap is signed and queued on the phone, then uploads later at its real time. |
+| ⏱️ **Hours that add up** | Every break counts. An 8-hour day with no hard cut-off, and a monthly balance where long days cover short ones. Leave comes with balances and approvals. |
+| ✅ **Month close and payroll** | Employee submits, manager approves, HR locks. Then a payroll upload file (SAP format today) and an Excel export. |
+| 🔌 **Plugs into your product** | Run next to your app, or inside your own Node server at `/synq`, with four API calls, signed webhooks and monitoring. [How →](#add-attendance-to-your-product) |
+| 🏠 **Yours to run** | One Node.js process and one SQLite file. No cloud, no telemetry, no vendor lock-in. Apache-2.0. |
+| 🤖 **Built for coding agents** | Ask your agent: `/synq add to my product` or `/synq build <feature>`. The repo ships the skill and the ground rules. |
+
+<table>
+  <tr>
+    <td width="33%"><img src="docs/images/phone.png" alt="Phone check-in: one button, works with no network"><br/><sub><b>The phone:</b> one button, unlocked by the phone itself, works with no network.</sub></td>
+    <td width="33%"><img src="docs/images/approvals.png" alt="Manager approvals for check-ins away from the office"><br/><sub><b>Approvals:</b> new phones and check-ins away from the office, with the distance.</sub></td>
+    <td width="33%"><img src="docs/images/system.png" alt="Admin System page: jobs, webhooks, server health"><br/><sub><b>System:</b> jobs, backups, webhook deliveries and health, at a glance.</sub></td>
+  </tr>
+</table>
+
+## Get started in 60 seconds
+
+**1. Just look:** open the **[live demo](https://probob-code.github.io/SYNQ/)**. It runs entirely in your browser with fictional data. Sign in with the *Daniel (manager)* button, then try **Phone demo** in the menu.
+
+**2. Run it on your machine** (needs [Node.js 22.13+](https://nodejs.org)):
+
+```bash
+git clone https://github.com/ProBob-code/SYNQ.git && cd SYNQ && npm ci && npm run synq -- demo
+```
+
+**3. Use it for real:** [add it to your product](#add-attendance-to-your-product), or [deploy it for your office](#run-it-for-real) with Docker, Linux or Windows.
+
+## How it works
+
+```mermaid
+sequenceDiagram
+    participant P as Staff phone
+    participant S as SYNQ (your server)
+    participant M as Manager
+    P->>P: Tap "Check in" and unlock (fingerprint / face / PIN, checked by the phone)
+    P->>S: Check-in signed by the phone's passkey + one GPS reading
+    S->>S: Verify signature, person, approved phone, office radius
+    alt at the office
+        S-->>P: Recorded ✓
+    else away or location off
+        S->>M: Waiting for approval, with the distance
+    end
+    Note over S: Hours, breaks and the monthly balance update live.<br/>Month end: employee submits → manager approves → HR locks → payroll file.
+```
+
+> ⭐ **If SYNQ saves your team from buying card readers, please star the repo.** It helps other teams find a free alternative.
 
 ## RFID vs SYNQ
 
@@ -109,7 +166,7 @@ CLI below instead.
 
 ## Add attendance to your product
 
-Already have a product, such as an HR tool, an intranet, a field-service app or a SaaS for your customers? SYNQ can be its attendance system. SYNQ runs as a small service **next to** your product, the way Postgres or Redis does. Your product keeps its own users and sign-in, and SYNQ brings the rest:
+Already have a product, such as an HR tool, an intranet, a field-service app or a SaaS for your customers? SYNQ can be its attendance system. SYNQ runs as a small service **next to** your product, the way Postgres or Redis does. If your product runs on Node, SYNQ can also run **inside** your own server, at `/synq`, with no extra port or container ([see below](#or-inside-your-own-node-server)). Your product keeps its own users and sign-in, and SYNQ brings the rest:
 
 - phone check-in;
 - breaks and hours;
@@ -162,6 +219,20 @@ On first start SYNQ creates the organisation, an office and a first admin on its
 | `--office "HQ"` | Name the first office. |
 | `--admin-code <your user id>` | Make the first admin one of your users (for example your owner), so your sync manages them too. |
 | `--source git` | Build the image from GitHub instead of your local checkout. |
+
+#### Or: inside your own Node server
+
+```bash
+node ~/synq/bin/synq.mjs init --embedded --url https://app.example.com
+```
+
+```js
+import { createSynqServer, readSynqEnv } from "./synq/server/synq-server.mjs";
+const synq = await createSynqServer({ ...readSynqEnv("synq/.env"), dataDir: "synq/data" });
+app.use(synq.handle);   // SYNQ answers /synq/* on your own port and HTTPS; or synq.fetch(request)
+```
+
+`synq/server/` is one file with no dependencies, plus SYNQ's web app. It needs Node 22.13 or newer. Then use `createSynq({ url: synq.url, token: synq.integrationToken })` for the four calls below. Details: [docs/integrate.md](docs/integrate.md#or-synq-inside-your-own-node-server).
 
 ### 2. Connect your backend (four calls)
 
@@ -287,6 +358,7 @@ Everything the skill does is also a plain command (`npm run synq -- <cmd>` or `n
 ```
 synq demo [--share]            demo at :5173 (--share: built demo on :4173 for phones on your network)
 synq init [dir] [--webhook URL] add SYNQ to your product: secrets, compose file, client, next steps
+synq init --embedded           or put SYNQ inside your own Node server, at /synq (one file, no dependencies)
 synq serve [--env synq/.env]   run SYNQ for that product without Docker
 synq docker [up|down|reset|logs]
 synq setup [flags]             first-time setup of a real server — see docs/deploy.md
@@ -339,8 +411,9 @@ npm run synq -- start
 
 ```bash
 npm run typecheck
-npm test         # 27 rule tests + 34 server tests (real WebAuthn signatures, SQLite, integration API)
+npm test         # 34 rule tests + 46 server tests (real WebAuthn signatures, SQLite, integration API, time zones)
 npm run test:e2e # 22 checks with real processes: synq init → SYNQ → example product → phone → webhooks → restart
+npm run test:e2e -- --embedded   # the same 22 checks + 1, with SYNQ inside the product's own server
 ```
 
 The server tests use a software passkey to prove that:
@@ -387,7 +460,7 @@ docs/               integration guide, deploy guide, pilot runbook, privacy inve
 **Wanted next** (good first contributions): email / Teams / Slack delivery for
 notifications · OpenID Connect sign-in for managers · payroll connectors beyond
 the SAP file · offices in several time zones on one
-server · translations · an importer for RFID-system exports.
+server · translations · an importer for RFID-system exports · SYNQ on Cloudflare Workers (Durable Objects).
 
 ## Contributing
 
