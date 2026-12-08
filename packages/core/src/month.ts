@@ -2,7 +2,7 @@
 // while the month is open. Every working day ends in exactly one state.
 import type { MonthTotals, Punch, PunchSource } from "./types";
 import { RULES, dayTarget, lopDays, workedMinutes } from "./rules";
-import { addDays, daysOfMonth, isWeekend, startOfDay, workingDaysBetween } from "./time";
+import { addDays, daysOfMonth, isWeekend, weekday, workingDaysBetween, ymd } from "./time";
 
 export interface DayLeave {
   typeId: string;
@@ -193,14 +193,10 @@ export function owedBefore(result: MonthResult, date: string): number {
   return result.days.find((d) => d.date === date)?.owedBeforeMin ?? 0;
 }
 
-function dateOfMs(ms: number): string {
-  const d = new Date(ms);
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
+const dateOfMs = (ms: number): string => ymd(ms);
 
 /** Monday of the week containing `date`, and the following Sunday. */
 export function weekOf(date: string): [string, string] {
-  const wd = (new Date(startOfDay(date)).getDay() + 6) % 7;
+  const wd = (weekday(date) + 6) % 7;
   return [addDays(date, -wd), addDays(date, 6 - wd)];
 }
