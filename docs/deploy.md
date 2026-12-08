@@ -33,7 +33,7 @@ $env:SYNQ_DATA_DIR = "D:\SYNQ\data"
 $env:SYNQ_ORIGIN   = "https://synq.company.local"
 npm run setup -- --office "Chennai office" `
   --lat 13.0108 --lng 80.2125 --radius 250 `
-  --admin-name "Arjun Pillai" --admin-code EMP1201 --admin-email arjun.pillai@company.com
+  --admin-name "Arjun Pillai" --admin-code EMP1201 --admin-email arjun.pillai@example.com
 
 # 3. Run it as a Windows service (needs NSSM, https://nssm.cc):
 .\deploy\windows\install-service.ps1 -DataDir "D:\SYNQ\data" -Origin "https://synq.company.local"
@@ -52,7 +52,7 @@ sudo mkdir -p /opt/synq /var/lib/synq && sudo chown synq /var/lib/synq
 cd /opt/synq && sudo -u synq npm ci && sudo -u synq npm run build
 sudo -u synq SYNQ_DATA_DIR=/var/lib/synq SYNQ_ORIGIN=https://synq.company.local \
   npm run setup -- --office "Chennai office" --lat 13.0108 --lng 80.2125 \
-  --admin-name "Arjun Pillai" --admin-code EMP1201 --admin-email arjun.pillai@company.com
+  --admin-name "Arjun Pillai" --admin-code EMP1201 --admin-email arjun.pillai@example.com
 sudo cp deploy/linux/synq.service /etc/systemd/system/ && sudo systemctl enable --now synq
 sudo cp deploy/linux/nginx-synq.conf /etc/nginx/conf.d/ && sudo nginx -t && sudo systemctl reload nginx
 ```

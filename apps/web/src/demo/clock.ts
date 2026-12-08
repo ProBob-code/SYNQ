@@ -17,7 +17,7 @@ const KEY = "synq.clock.v1";
 
 export const SCENARIOS: Record<Scenario, { label: string; hint: string; start: () => number }> = {
   live: { label: "Live — today", hint: "Real date and time. Best for the month-close story at the start of a month.", start: () => Date.now() },
-  midmonth: { label: "Mid-month — Tue 24 Nov 2026", hint: "Arun is 3 h 20 min short with 5 days left: nudges, breaks, extra hours covering the shortfall.", start: () => at("2026-11-24", 16, 40) },
+  midmonth: { label: "Mid-month — Tue 24 Nov 2026", hint: "Vikram is 3 h 20 min short with 5 days left: nudges, breaks, extra hours covering the shortfall.", start: () => at("2026-11-24", 16, 40) },
 };
 
 function load(): ClockState {

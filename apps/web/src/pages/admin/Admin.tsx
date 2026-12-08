@@ -255,7 +255,7 @@ export function Audit() {
 
 // ───────────── Import, edit ─────────────
 
-const CSV_TEMPLATE = "name,code,sap_pernr,email,title,office,manager_code,roles,smartphone\nNew Joiner,40019999,40019999,new.joiner@company.com,Operations,c4,DANIEL,,yes\n";
+const CSV_TEMPLATE = "name,code,sap_pernr,email,title,office,manager_code,roles,smartphone\nNew Joiner,40019999,40019999,new.joiner@example.com,Operations,c4,DANIEL,,yes\n";
 
 function ImportModal({ onClose }: { onClose: () => void }) {
   const [csv, setCsv] = useState("");

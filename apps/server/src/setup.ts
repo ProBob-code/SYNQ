@@ -1,6 +1,6 @@
 // First-time setup: `npm run setup` (asks a few questions), or non-interactive:
 //   npm run setup -- --office "Chennai office" --lat 13.0108 --lng 80.2125 --radius 250 \
-//     --admin-name "Arjun Pillai" --admin-code EMP1201 --admin-email arjun.pillai@company.com
+//     --admin-name "Arjun Pillai" --admin-code EMP1201 --admin-email arjun.pillai@example.com
 // Creates <data>/config.json (secrets) and <data>/synq.db, and prints a one-time
 // link for the first IT admin to register their key. Never overwrites existing data.
 import { existsSync } from "node:fs";

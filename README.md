@@ -11,6 +11,11 @@
 </p>
 
 <p align="center">
+  <b>Status: v0.1.0 beta.</b> Tested end to end and on every change in CI, but not yet through a full month close and payroll at a live organisation.<br/>
+  For the first month, run it next to your current system and compare. <a href="CHANGELOG.md">What's in 0.1.0</a>
+</p>
+
+<p align="center">
   <a href="https://probob-code.github.io/SYNQ/"><b>▶ Try the live demo</b></a> ·
   <a href="#get-started-in-60-seconds">Get started</a> ·
   <a href="#add-attendance-to-your-product">Add it to your product</a> ·
@@ -19,6 +24,7 @@
 
 <p align="center">
   <a href="https://github.com/ProBob-code/SYNQ/actions/workflows/ci.yml?query=branch%3Amain"><img alt="CI" src="https://github.com/ProBob-code/SYNQ/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="CHANGELOG.md"><img alt="Version 0.1.0 beta" src="https://img.shields.io/badge/version-0.1.0%20beta-e0a43a"></a>
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-2fb3a6"></a>
   <a href="https://probob-code.github.io/SYNQ/"><img alt="Live demo" src="https://img.shields.io/badge/live%20demo-open-25607a"></a>
   <img alt="Self-hosted" src="https://img.shields.io/badge/self--hosted-Node%20%2B%20SQLite-1b2a41">
