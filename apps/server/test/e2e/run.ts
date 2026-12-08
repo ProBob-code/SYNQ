@@ -93,7 +93,7 @@ async function main() {
     const synqPort = port();
     const init = spawnSync(process.execPath, [CLI, "init", product, "--port", String(synqPort), "--webhook", `http://127.0.0.1:${hostPort}/hooks/synq`, "--office", "Acme HQ"], { encoding: "utf8" });
     envFile = join(product, "synq", ".env");
-    check("synq init writes .env, compose file, client and README", init.status === 0 && ["synq/.env", "synq/docker-compose.yml", "synq/synq.mjs", "synq/README.md"].every((f) => { try { readFileSync(join(product, f)); return true; } catch { return false; } }), init.stderr);
+    check("synq init writes .env, compose file, client and README", init.status === 0 && ["synq/.env", "synq/docker-compose.yml", "synq/synq.mjs", "synq/synq.d.mts", "synq/README.md"].every((f) => { try { readFileSync(join(product, f)); return true; } catch { return false; } }), init.stderr);
     check("synq init git-ignores the secrets", /^synq\/\.env$/m.test(readFileSync(join(product, ".gitignore"), "utf8")));
   }
   const env = parseEnv(envFile);

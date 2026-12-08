@@ -98,7 +98,7 @@ Use this when they have their own product (the current directory, or one they na
    - It writes `synq/.env` (secrets, git-ignored), `synq/docker-compose.yml`, a client (`synq/synq.mjs` or `synq/synq_client.py`) and `synq/README.md`. Never print or commit the secrets in `synq/.env`.
 2. **Start SYNQ.** Run `docker compose -f synq/docker-compose.yml up -d --build`, or `synq serve` without Docker. Wait for `<SYNQ_URL>/api/health`.
 3. **Wire it into their backend, in their code style and framework:**
-   - call `upsertPerson` / `deactivatePerson` where users are created, changed or removed, plus a one-off `syncPeople` of existing users with managers first;
+   - call `upsertPerson` / `deactivatePerson` where users are created, changed or removed, plus a one-off `syncPeople` of existing users with managers first. When removing leavers in bulk, only touch people with `managedBy: "integration"`. If the product has no reporting lines, send one approver (owner or office manager) as everyone's `manager`. If it serves many separate customers, plan one SYNQ per customer, because SYNQ is single-organisation;
    - add an "Attendance" route that redirects to `signInLink(currentUser.id, { portal })`;
    - add a webhook endpoint that checks `verifyWebhook` on the **raw** body and de-duplicates by `event.id`;
    - optionally, a "who is in" widget using `presence()`, called server-side only.

@@ -36,6 +36,8 @@ export interface Employee {
   roles: Role[]; // everyone is an employee; some are also manager / hr / admin
   active: boolean;
   hasSmartphone: boolean;
+  /** "integration" once a host product created or updated this person through the integration API. */
+  managedBy?: "integration";
 }
 
 export interface Device {

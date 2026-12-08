@@ -133,6 +133,8 @@ describe("host-product integration", () => {
     expect((await req("PUT", `/api/v1/integration/people/${encodeURIComponent("bad code!")}`, { name: "X" })).status).toBe(400);
     const list = await req("GET", "/api/v1/integration/people");
     expect(list.json.people.map((p: any) => p.code)).toEqual(["admin", "u-100", "u-200", "u-300"]);
+    // The setup admin was made inside SYNQ; everyone the product sent is marked as the product's.
+    expect(list.json.people.map((p: any) => p.managedBy)).toEqual(["synq", "integration", "integration", "integration"]);
     expect(JSON.stringify(list.json)).not.toMatch(/publicKey|credentialId|pairing/);
   });
 
@@ -275,5 +277,10 @@ describe("host-product integration", () => {
     // and back
     expect((await req("PUT", "/api/v1/integration/people/u-200", { active: true })).json.active).toBe(true);
     await waitFor(() => received.find((r) => r.type === "person.reactivated"));
+  });
+
+  it("the product can take over the setup admin (synq init --admin-code <your owner's id>)", async () => {
+    expect((await req("GET", "/api/v1/integration/people/admin")).json.managedBy).toBe("synq");
+    expect((await req("PUT", "/api/v1/integration/people/admin", { name: "Ada Admin" })).json.managedBy).toBe("integration");
   });
 });

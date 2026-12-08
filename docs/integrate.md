@@ -19,6 +19,17 @@ Your backend talks to SYNQ over a small HTTP API with one token.
  user's phone   ─────────────── passkey + GPS check-in ─────────────▶ SYNQ
 ```
 
+## Before you start: three things to know
+
+1. **One SYNQ serves one organisation.** SYNQ has a single set of people, offices and rules.
+   - If your product has one customer, or is your own company's tool, run one SYNQ.
+   - If your product serves many separate customers (tenants), run **one SYNQ per customer**, each with its own `synq/.env` and URL. Store each customer's SYNQ URL and token next to that customer.
+   - Several organisations in one SYNQ is not supported yet.
+2. **SYNQ needs a manager for each person.** The manager approves each new phone and each month's hours. If your product has roles but no "reports to" field, send one approver (an owner or office manager) as everyone's `manager`.
+3. **Your backend must be able to reach SYNQ.** Use a public HTTPS name in production, for example `attendance.example.com`.
+   - Some serverless platforms only allow calls to public addresses. Cloudflare Workers with `global_fetch_strictly_public` is one, so `localhost` or a private IP works in development but not once deployed.
+   - SYNQ must also be able to reach your webhook URL.
+
 ## 1. Three commands
 
 ```bash
@@ -82,6 +93,21 @@ app.post("/hooks/synq", express.raw({ type: "*/*" }), (req, res) => {
 });
 ```
 
+**Keeping people in step.** Each person SYNQ returns has `managedBy`:
+- `"integration"` for everyone your product sent;
+- `"synq"` for people created inside SYNQ, such as the setup admin `synq init` makes.
+
+To remove leavers, deactivate people with `managedBy === "integration"` who are no longer among your users, and leave the rest alone:
+
+```js
+const mine = new Set(users.map((u) => u.id));
+for (const p of await synq.listPeople()) if (p.managedBy === "integration" && p.active && !mine.has(p.code)) await synq.deactivatePerson(p.code);
+```
+
+To make the setup admin one of your own users from the start, run `synq init --admin-code <their user id>`.
+
+**TypeScript:** `synq init` also copies `synq/synq.d.mts`, so `import { createSynq } from "./synq/synq.mjs"` is fully typed with no extra setup.
+
 Python works the same way, with the same names in snake_case: `Synq(url, token).upsert_person(...)`, `sign_in_link(...)`, `presence()` and `verify_webhook(raw, header, secret)`.
 
 To see all of this working before you write any code, run the example product:
@@ -115,7 +141,7 @@ Base URL: `SYNQ_URL`. Every route under `/api/v1/integration/` needs `Authorizat
 | `GET /api/v1/integration/status` | Checks you are talking to the right SYNQ with the right token. Returns the version, live counts and webhook totals. |
 | `PUT /api/v1/integration/people/{code}` | Creates (201) or updates (200) one person. Body fields: `name`, `email`, `title`, `office` (id or name), `manager` (code or null), `roles`, `active`, `smartphone`, `payrollId`. |
 | `POST /api/v1/integration/people/sync` | `{ people: [{ code, … }] }`: up to 2000, applied in order, stopping at the first error. Returns `{ created, updated }`. |
-| `GET /api/v1/integration/people` | Everyone, including `phone: none \| pending \| approved`. |
+| `GET /api/v1/integration/people` | Everyone, including `phone: none \| pending \| approved` and `managedBy: integration \| synq`. |
 | `GET /api/v1/integration/people/{code}` | One person. |
 | `DELETE /api/v1/integration/people/{code}` | Deactivates the person and revokes their phone. History is kept; `PUT` with `active: true` brings them back. |
 | `POST /api/v1/integration/sso` | `{ code, portal?: "employee" \| "manager", path?: "/me/leave" }` returns `{ url, expiresAt }`. Redirect the browser to `url`. |

@@ -52,6 +52,7 @@ components:
         active: { type: boolean }
         smartphone: { type: boolean }
         phone: { enum: [none, pending, approved] }
+        managedBy: { enum: [integration, synq], description: 'integration: your product manages this person. synq: created inside SYNQ (e.g. the setup admin)' }
     Event:
       type: object
       properties:

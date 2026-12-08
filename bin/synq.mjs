@@ -198,7 +198,11 @@ function init() {
   writeFileSync(join(out, ".gitignore"), ".env\ndata/\n");
 
   const copied = [];
-  if (lang === "js" || lang === "both") { cpSync(join(HOME, "sdk", "js", "synq.mjs"), join(out, "synq.mjs")); copied.push("synq/synq.mjs"); }
+  if (lang === "js" || lang === "both") {
+    cpSync(join(HOME, "sdk", "js", "synq.mjs"), join(out, "synq.mjs"));
+    cpSync(join(HOME, "sdk", "js", "synq.d.mts"), join(out, "synq.d.mts")); // TypeScript types, picked up automatically
+    copied.push("synq/synq.mjs + .d.mts");
+  }
   if (lang === "python" || lang === "both") { cpSync(join(HOME, "sdk", "python", "synq_client.py"), join(out, "synq_client.py")); copied.push("synq/synq_client.py"); }
 
   // Make sure the product's own .gitignore never picks up the secrets either.

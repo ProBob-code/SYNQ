@@ -125,6 +125,8 @@ Your backend talks to it over HTTP with one token.
       └────────────── signed webhooks: attendance.checked_in … ──┘
 ```
 
+> **Good to know.** One SYNQ serves one organisation; a product with many separate customers runs one SYNQ per customer. Each person needs a manager to approve their phone. In production SYNQ needs a public HTTPS name your backend can reach. Details: [Before you start](docs/integrate.md#before-you-start-three-things-to-know).
+
 ### 1. Set it up (3 commands)
 
 ```bash
@@ -206,7 +208,7 @@ who = synq.presence()
 event = verify_webhook(request.get_data(), request.headers["X-SYNQ-Signature"], os.environ["SYNQ_WEBHOOK_SECRET"])
 ```
 
-Any other language works too: it is plain HTTP with a bearer token. See [the API reference](docs/integrate.md#api-reference) and [the OpenAPI spec](docs/integration-openapi.yaml).
+TypeScript gets types automatically (`synq/synq.d.mts`). Any other language works too: it is plain HTTP with a bearer token. See [the API reference](docs/integrate.md#api-reference) and [the OpenAPI spec](docs/integration-openapi.yaml).
 
 **See it working first.** [examples/host-app](examples/host-app/server.mjs) is a small sample product with all four calls. Run it against your SYNQ and open http://localhost:3999:
 

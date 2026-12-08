@@ -37,6 +37,8 @@ export function publicPerson(db: DB, e: Employee) {
   return {
     code: e.code, name: e.name, email: e.email, title: e.title,
     office: e.officeId, manager: mgr?.code ?? null, roles: e.roles, active: e.active, smartphone: e.hasSmartphone,
+    /** "integration": your product manages this person. "synq": created inside SYNQ (e.g. the setup admin) — leave it alone when syncing. */
+    managedBy: e.managedBy ?? ("synq" as const),
     phone: phone ? (phone.approvedAt ? "approved" : "pending") : "none",
   };
 }
@@ -69,10 +71,12 @@ export function upsertPerson(code: string, input: PersonUpsert, nowMs: number): 
         id: randomId("u"), code, sapPernr: clean(input.payrollId, 32), name, email: clean(input.email, 200).toLowerCase(),
         title: clean(input.title, 120), officeId: officeId ?? db.offices[0]?.id ?? fail("SYNQ has no office yet."),
         managerId: managerId ?? null, roles: roles ?? ["employee"], active: input.active ?? true, hasSmartphone: input.smartphone ?? true,
+        managedBy: "integration",
       };
       db.employees.push(e);
       db.audit.unshift({ id: randomId("a"), at: nowMs, actorId: INTEGRATION_ACTOR, action: "employee.register", detail: `Registered ${e.name} (${code}) from the integration` });
     } else {
+      e.managedBy = "integration"; // the product has taken this person over (e.g. the setup admin, via --admin-code)
       const changed: string[] = [];
       const set = <K extends keyof Employee>(k: K, v: Employee[K] | undefined) => {
         if (v === undefined || JSON.stringify(e![k]) === JSON.stringify(v)) return;
