@@ -23,10 +23,14 @@ the map for anyone — human or AI agent — who builds on it.
    (no `process.env.TZ`, no globals the host would notice): set the office
    zone with `setTimeZone()` from `@synq/core`. In `apps/server`, the
    host-neutral files (`app.ts`, `integration.ts`, `live.ts`, `schedule.ts`,
-   `hub.ts`, `events.ts`, `webhooks.ts`, `device.ts`, `host.ts`) reach the host
-   only through `host.ts` (`Store`, `HostInfo`); Node-only code lives in
-   `storage.ts`, `state.ts`, `jobs.ts`, `backup.ts`, `config.ts`, `node-host.ts`
-   and `main.ts`. `apps/server/test/host.test.ts` checks this.
+   `hub.ts`, `events.ts`, `webhooks.ts`, `device.ts`, `host.ts`, `site.ts`,
+   `org.ts`, `chunked.ts`) reach the host only through `host.ts` (`Store`,
+   `HostInfo`); Node-only code lives in `storage.ts`, `state.ts`, `jobs.ts`,
+   `backup.ts`, `config.ts`, `node-host.ts`, `web.ts`, `embed.ts` and `main.ts`;
+   Workers-only code in `cloudflare.ts`. `apps/server/test/host.test.ts` checks this.
+   Several organisations can share one process (Cloudflare): never keep an
+   organisation's state in a module-level variable. The engine and the clock
+   find the current one through `setRuntimeResolver` / `setTimeZoneResolver`.
 
 ## Layout
 
@@ -42,6 +46,7 @@ bin/synq.mjs        the synq CLI the installer and the skill use (init/serve add
 sdk/js, sdk/python  dependency-free clients for a host product's backend — keep them in step with apps/server/src/integration.ts
 examples/host-app/  sample host product; apps/server/test/e2e/run.ts drives it against a real SYNQ (next to it, or --embedded inside it)
 apps/server/src/embed.ts  SYNQ inside a product's Node server; `npm run build:embedded` bundles it to apps/server/dist/embedded (types: embed.d.mts, checked by test/embed-types.ts)
+apps/server/src/cloudflare.ts  SYNQ inside a product's Cloudflare Worker, a Durable Object per organisation; `npm run build:cloudflare` bundles it (web app included) to apps/server/dist/cloudflare (types: cloudflare.d.mts, checked by test/cloudflare-types.ts; runtime test: test/cloudflare.test.ts in Miniflare)
 docs/               deploy guide, pilot runbook, privacy inventory, legal drafts, Skills API + OpenAPI
 ```
 
@@ -55,6 +60,7 @@ npm run typecheck      # all four workspaces
 npm run build          # web build into apps/web/dist
 npm run test:e2e       # real processes: synq init → serve → example product → SSO, passkey, check-in, webhooks, metrics, restart
 npm run test:e2e -- --embedded   # the same, with SYNQ mounted inside the example product's server
+npm run build:cloudflare         # SYNQ for Cloudflare Workers into apps/server/dist/cloudflare
 node bin/synq.mjs help # the CLI: demo, docker, init, serve, setup, start, doctor, update, skill install
 ```
 

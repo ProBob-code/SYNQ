@@ -13,14 +13,26 @@ export interface Runtime {
 }
 
 let rt: Runtime | null = null;
+let resolver: (() => Runtime | undefined) | null = null;
 
+/** One runtime for the whole process (the Node server, the browser demo). */
 export function bindRuntime(r: Runtime) {
   rt = r;
 }
 
+/**
+ * Where several organisations share one process (Cloudflare: one Durable Object each),
+ * the host tells the engine which runtime the current request belongs to. Falls back
+ * to the bound runtime when the resolver returns nothing.
+ */
+export function setRuntimeResolver(fn: (() => Runtime | undefined) | null) {
+  resolver = fn;
+}
+
 function need(): Runtime {
-  if (!rt) throw new Error("SYNQ engine runtime not bound");
-  return rt;
+  const r = resolver?.() ?? rt;
+  if (!r) throw new Error("SYNQ engine runtime not bound");
+  return r;
 }
 
 export const getDb = (): DB => need().getDb();

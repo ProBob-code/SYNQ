@@ -1,0 +1,18 @@
+// SYNQ on its own Cloudflare Worker: `npx wrangler deploy` in this folder.
+// Secrets (optional; generated and kept in the Durable Object when left out):
+//   npx wrangler secret put SYNQ_INTEGRATION_TOKEN
+{
+  "name": "synq",
+  "main": "synq-worker.mjs",
+  "compatibility_date": "2026-08-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "durable_objects": { "bindings": [{ "name": "SYNQ", "class_name": "SynqOrg" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SynqOrg"] }],
+  "vars": {
+    "SYNQ_TIMEZONE": "UTC",
+    "SYNQ_OFFICE_NAME": "Main office",
+    "SYNQ_ADMIN_NAME": "SYNQ admin",
+    "SYNQ_ADMIN_CODE": "admin",
+    "SYNQ_ADMIN_EMAIL": "admin@example.com"
+  }
+}

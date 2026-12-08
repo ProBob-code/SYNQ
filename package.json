@@ -34,6 +34,7 @@
     "dev": "npm run dev -w @synq/web",
     "build": "npm run build -w @synq/web",
     "build:embedded": "npm run build && node apps/server/build-embedded.mjs",
+    "build:cloudflare": "npm run build && node apps/server/build-cloudflare.mjs",
     "setup": "npm run setup -w @synq/server --",
     "start": "npm start -w @synq/server",
     "backup": "npm run backup -w @synq/server",

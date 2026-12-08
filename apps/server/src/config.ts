@@ -3,6 +3,9 @@
 // else comes from environment variables so the same build runs on any server.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
+import { cleanBasePath } from "./site";
+
+export { cleanBasePath };
 import { join, resolve } from "node:path";
 import { assertTimeZone } from "@synq/core";
 
@@ -147,11 +150,6 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
 }
 
 /** "/synq/" → "/synq", "/" → "". Refuses anything but plain path segments. */
-export function cleanBasePath(p: string): string {
-  const s = p.trim().replace(/\/+$/, "");
-  if (s && !/^(\/[A-Za-z0-9._~-]+)+$/.test(s)) throw new Error(`Base path must look like /synq, not "${p}".`);
-  return s;
-}
 
 /** The address people open: origin + base path, e.g. https://app.example.com/synq. */
 export const publicUrl = (cfg: Pick<Config, "origin" | "basePath">) => `${cfg.origin}${cfg.basePath}`;

@@ -94,6 +94,7 @@ Use this when they have their own product (the current directory, or one they na
 
 - **Next to it** (any language, the steps below): SYNQ is a separate service, and their product talks to it over HTTP.
 - **Inside it** (their server is Node 22.13+): run `synq init <folder> --embedded --url <their public origin>`. Then mount `createSynqServer({ ...readSynqEnv("synq/.env"), dataDir: "synq/data" })` with `app.use(synq.handle)` (or `synq.fetch(request)`), and build the client from `synq.url` + `synq.integrationToken`. It needs no Docker and no second port. Prefer this when they deploy one Node server and don't want to run another service.
+- **Inside their Cloudflare Worker** (including Next.js on OpenNext): run `synq init <folder> --cloudflare`, then follow the generated `synq/README.md`: add the `SynqOrg` Durable Object with `new_sqlite_classes` and `nodejs_compat` to wrangler, export `SynqOrg`, route `/synq/<org>/*` with `synqFetch`, and build the client with `synqInfo` + `synqDirectFetch`. Use one organisation per customer (`org` = their customer id, `basePath` = `/synq/<id>`), with the id taken from the verified session only. If the product restricts who may touch Cloudflare bindings, follow its rule.
 
 1. **Generate the setup.** Run `synq init <their product folder>`.
    - If their app runs on this machine and SYNQ will be in Docker, add `--webhook http://host.docker.internal:<app port>/<path>`.
@@ -101,7 +102,7 @@ Use this when they have their own product (the current directory, or one they na
    - It writes `synq/.env` (secrets, git-ignored), `synq/docker-compose.yml`, a client (`synq/synq.mjs` or `synq/synq_client.py`) and `synq/README.md`. Never print or commit the secrets in `synq/.env`.
 2. **Start SYNQ.** Run `docker compose -f synq/docker-compose.yml up -d --build`, or `synq serve` without Docker. Wait for `<SYNQ_URL>/api/health`.
 3. **Wire it into their backend, in their code style and framework:**
-   - call `upsertPerson` / `deactivatePerson` where users are created, changed or removed, plus a one-off `syncPeople` of existing users with managers first. When removing leavers in bulk, only touch people with `managedBy: "integration"`. If the product has no reporting lines, send one approver (owner or office manager) as everyone's `manager`. If it serves many separate customers, plan one SYNQ per customer, because SYNQ is single-organisation;
+   - call `upsertPerson` / `deactivatePerson` where users are created, changed or removed, plus a one-off `syncPeople` of existing users with managers first. When removing leavers in bulk, only touch people with `managedBy: "integration"`. If the product has no reporting lines, send one approver (owner or office manager) as everyone's `manager`. If it serves many separate customers, plan one SYNQ per customer (on Cloudflare: one Durable Object per customer);
    - add an "Attendance" route that redirects to `signInLink(currentUser.id, { portal })`;
    - add a webhook endpoint that checks `verifyWebhook` on the **raw** body and de-duplicates by `event.id`;
    - optionally, a "who is in" widget using `presence()`, called server-side only.

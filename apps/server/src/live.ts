@@ -2,7 +2,7 @@
 // time, and each write is a transaction: it runs on a copy and replaces the
 // state only if it succeeds (then it is saved before the response is sent).
 // Host-neutral: the Node server uses it with the SQLite file (state.ts).
-import { bindRuntime, setSapMode, type DB } from "@synq/engine";
+import { bindRuntime, setSapMode, type DB, type Runtime } from "@synq/engine";
 import type { Config } from "./config";
 import type { Store } from "./host";
 
@@ -10,6 +10,8 @@ export interface Live<S extends Store = Store> {
   db: () => DB;
   storage: S;
   version: () => number;
+  /** The engine runtime over this state (already bound, unless `bind` was given). */
+  runtime: Runtime;
 }
 
 export interface LiveOptions {
@@ -18,6 +20,8 @@ export interface LiveOptions {
   initial?: DB;
   onDeliver?: (n: { employeeId: string; title: string; body: string; channel: string }) => void;
   onCommit?: (prev: DB, next: DB) => void;
+  /** Instead of binding the runtime for the whole process, hand it to the host (one per organisation). */
+  bind?: (r: Runtime) => void;
 }
 
 export function startLive<S extends Store>(store: S, cfg: Pick<Config, "sapMode">, opts: LiveOptions = {}): Live<S> {
@@ -28,7 +32,7 @@ export function startLive<S extends Store>(store: S, cfg: Pick<Config, "sapMode"
   let depth = 0;
   let working: DB | null = null;
 
-  bindRuntime({
+  const runtime: Runtime = {
     getDb: () => working ?? db!,
     mutate<T>(fn: (d: DB) => T): T {
       if (depth > 0) return fn(working!); // nested inside the same write
@@ -49,7 +53,8 @@ export function startLive<S extends Store>(store: S, cfg: Pick<Config, "sapMode"
     },
     now: opts.now ?? (() => Date.now()),
     deliver: opts.onDeliver,
-  });
+  };
+  (opts.bind ?? bindRuntime)(runtime);
   setSapMode(cfg.sapMode);
-  return { db: () => db!, storage: store, version: () => db!.version };
+  return { db: () => db!, storage: store, version: () => db!.version, runtime };
 }

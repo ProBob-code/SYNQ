@@ -1,26 +1,18 @@
 // Creating a new organisation: used by `npm run setup` (asks or takes flags)
 // and by the first start with SYNQ_AUTO_SETUP=1 (reads SYNQ_* variables), so a
 // container or a host product can start SYNQ with no manual step.
-import { createPilotDb } from "@synq/engine";
 import type { Config } from "./config";
 import { Storage } from "./storage";
+import { enrollLink, newOrgDb, type OrgInput } from "./org";
 
-export interface OrgInput {
-  officeName: string;
-  geo?: { lat: number; lng: number; radiusM: number };
-  admin: { name: string; code: string; email: string };
-}
+export type { OrgInput } from "./org";
 
 export function createOrg(cfg: Config, input: OrgInput, nowMs = Date.now()) {
-  const officeId = input.officeName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 16) || "office";
-  const { db, enrollment } = createPilotDb({
-    offices: [{ id: officeId, name: input.officeName, timezone: cfg.timezone, geo: input.geo }],
-    admin: { ...input.admin, officeId },
-  }, nowMs);
+  const { db, officeId, enrollToken } = newOrgDb(input, cfg.timezone, nowMs);
   const storage = new Storage(cfg.dbFile);
   storage.save(db);
   storage.close();
-  return { officeId, enrollment, adminLink: `${cfg.origin}${cfg.basePath}/#/enroll/${enrollment.token}` };
+  return { officeId, enrollment: { token: enrollToken }, adminLink: enrollLink(`${cfg.origin}${cfg.basePath}`, enrollToken) };
 }
 
 /** The organisation described by SYNQ_OFFICE_* and SYNQ_ADMIN_* (all optional). */
