@@ -188,7 +188,7 @@ export default function PortalPage() {
                 <span className="tiny muted">Demo — try:</span>
                 <div className="row wrap gap-4">
                   <button className="btn sm" onClick={() => quick("40010105", "employee")}>Meera · 40010105 (register a phone)</button>
-                  <button className="btn sm" onClick={() => quick("40010101", "employee")}>Arun · 40010101 (employee)</button>
+                  <button className="btn sm" onClick={() => quick("40010101", "employee")}>Vikram · 40010101 (employee)</button>
                   <button className="btn sm" onClick={() => quick("DANIEL", "manager")}>Daniel (manager)</button>
                 </div>
                 <a className="btn sm" href="#/phone"><Icon name="phone" size={14} /> Check in on this phone</a>

@@ -35,7 +35,7 @@ const E = (
 const DEPT = "Operations";
 // A fictional team: names, employee codes, attendance, leave and skills are all made up.
 const EMPLOYEES: Employee[] = [
-  E("e1", "Arun Menon", DEPT, "c4", "m1", ["employee"], "40010101"),
+  E("e1", "Vikram Shah", DEPT, "c4", "m1", ["employee"], "40010101"),
   E("e2", "Kiran Rao", DEPT, "c4", "m1", ["employee"], "40010102"),
   E("e3", "Deepa Nair", DEPT, "c7", "m1", ["employee"], "40010103"),
   E("e4", "Farhan Ali", DEPT, "c4", "m1", ["employee"], "40010104"),
@@ -74,7 +74,7 @@ const PATTERNS: Record<string, { prev?: Record<number, number>; cur?: Record<num
 
 // Fictional offices in central Bangalore. Approximate pins — set the exact spot in Admin → Offices
 // (or Demo → "Put the office where I am").
-const BLR = { lat: 12.9686, lng: 77.6047 };
+const BLR = { lat: 12.9763, lng: 77.5929 };
 
 export function buildSeed(nowMs: number, scenarioName: string): DB {
   idn = 0;
@@ -88,7 +88,7 @@ export function buildSeed(nowMs: number, scenarioName: string): DB {
     offices: [
       { id: "c4", name: "Bangalore · HQ, 4th floor", timezone: "Asia/Kolkata", workStart: "09:00", geo: { lat: BLR.lat, lng: BLR.lng, radiusM: 300 }, locationPolicy: "enforce" },
       { id: "c7", name: "Bangalore · HQ, 7th floor", timezone: "Asia/Kolkata", workStart: "09:00", geo: { lat: BLR.lat, lng: BLR.lng, radiusM: 300 }, locationPolicy: "enforce" },
-      { id: "pt", name: "Bangalore · Riverside office", timezone: "Asia/Kolkata", workStart: "09:00", geo: { lat: 12.9679, lng: 77.6042, radiusM: 300 }, locationPolicy: "enforce" },
+      { id: "pt", name: "Bangalore · Riverside office", timezone: "Asia/Kolkata", workStart: "09:00", geo: { lat: 12.9756, lng: 77.5924, radiusM: 300 }, locationPolicy: "enforce" },
     ],
     entrances: [
       { id: "c4-main", officeId: "c4", name: "HQ 4F · Reception", keyVersion: 1 },
@@ -384,7 +384,7 @@ export function buildSeed(nowMs: number, scenarioName: string): DB {
   skill("e10", "SAP ABAP", 4, [["orion", "confirmed"]]);
   skill("m1", "Power BI", 4, [["orion", "confirmed"]]);
 
-  // A few notifications already on Arun's phone.
+  // A few notifications already on Vikram's phone.
   const note = (employeeId: string, ago: number, title: string, body: string, channel: "push" | "teams" | "email" = "push") =>
     db.notifications.push({ id: id("n"), employeeId, at: nowMs - ago, title, body, channel, read: true });
   note("e1", 3 * DAY, "Checked out at 18:12", "8 h 00 min today.");
