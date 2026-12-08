@@ -3,6 +3,7 @@
 // every role is checked inside the action; the screen is never trusted.
 import { Hono, type Context } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
+import { bodyLimit } from "hono/body-limit";
 import {
   generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse,
   type AuthenticationResponseJSON, type RegistrationResponseJSON,
@@ -22,6 +23,8 @@ import type { HostInfo } from "./host";
 
 const SESSION_COOKIE = "synq_session";
 const SESSION_HOURS = 12;
+/** Largest request body SYNQ reads (a bulk people sync of a few thousand people fits). */
+const MAX_BODY_BYTES = 2 * 1024 * 1024;
 
 type Challenge = { challenge: string; purpose: "signin" | "register" | "portal-register"; expires: number; token?: string; employeeId?: string; portal?: Portal };
 
@@ -74,9 +77,11 @@ export function createApp(cfg: Config, opts: { version: () => number; hub?: Hub;
 
   // ───── sessions ─────
   const sign = (v: string) => createHmac("sha256", cfg.sessionSecret).update(v).digest("base64url");
-  const startSession = (c: Context, employeeId: string, portal: Portal) => {
+  // A session made with a passkey names that device: revoking it (lost phone, left the company)
+  // ends the session at once. Sessions from the product's sign-in links carry no device.
+  const startSession = (c: Context, employeeId: string, portal: Portal, deviceId = "") => {
     const exp = Date.now() + SESSION_HOURS * 3600_000;
-    const v = `${employeeId}.${portal}.${exp}`;
+    const v = `${employeeId}.${portal}.${exp}.${deviceId}`;
     setCookie(c, SESSION_COOKIE, `${v}.${sign(v)}`, { httpOnly: true, secure, sameSite, path: cookiePath, maxAge: SESSION_HOURS * 3600 });
   };
   const session = (c: Context): { id: string; portal: Portal } | null => {
@@ -87,8 +92,9 @@ export function createApp(cfg: Config, opts: { version: () => number; hub?: Hub;
     const mac = raw.slice(i + 1);
     const want = sign(v);
     if (mac.length !== want.length || !timingSafeEqual(Buffer.from(mac), Buffer.from(want))) return null;
-    const [id, portal, exp] = v.split(".");
+    const [id, portal, exp, deviceId] = v.split(".");
     if (Number(exp) < Date.now() || (portal !== "employee" && portal !== "manager")) return null;
+    if (deviceId) { const d = getDb().devices.find((x) => x.id === deviceId); if (!d || d.revokedAt) return null; } // device revoked since sign-in
     const e = emp(getDb(), id);
     if (!e || !e.active) return null; // someone deactivated loses access at once
     if (portal === "manager" && !canUseManagerPortal(e.roles)) return null; // role removed since sign-in
@@ -99,14 +105,16 @@ export function createApp(cfg: Config, opts: { version: () => number; hub?: Hub;
   // ───── guards ─────
   app.use("/api/*", async (c, next) => {
     c.header("cache-control", "no-store");
-    // Writes must come from our own pages (on top of SameSite cookies).
-    if (c.req.method === "POST" && !c.req.path.startsWith("/api/v1/")) {
+    // Writes must come from our own pages (on top of SameSite cookies). /api/v1 uses bearer tokens instead.
+    if (!["GET", "HEAD", "OPTIONS"].includes(c.req.method) && !c.req.path.startsWith("/api/v1/")) {
       const o = c.req.header("origin");
       const site = c.req.header("sec-fetch-site");
       if ((o && o !== cfg.origin) || (!o && site && site !== "same-origin" && site !== "none")) return c.json({ error: "Request from another site refused." }, 403);
     }
     await next();
   });
+  // A huge body is refused before it is read, so nobody can fill the server's memory.
+  app.use("/api/*", bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => c.json({ error: "Request too large." }, 413) }));
   app.onError((err, c) => {
     if (err instanceof ApiError) return c.json({ error: err.message }, 400);
     if (err instanceof HttpError) return c.json({ error: err.message }, err.status as 401);
@@ -152,7 +160,7 @@ export function createApp(cfg: Config, opts: { version: () => number; hub?: Hub;
     const ok = await verifyKey(response, ch.challenge);
     if (!ok.ok) return c.json({ error: ok.error }, 401);
     if (ch.employeeId && ok.employeeId !== ch.employeeId) return c.json({ error: "That key belongs to someone else." }, 401);
-    startSession(c, ok.employeeId, ch.portal ?? "employee");
+    startSession(c, ok.employeeId, ch.portal ?? "employee", ok.deviceId);
     return c.json({ ok: true, portal: ch.portal ?? "employee" });
   });
 
@@ -238,7 +246,8 @@ export function createApp(cfg: Config, opts: { version: () => number; hub?: Hub;
     enrollPhone(ch.token!, String(label ?? "Device").slice(0, 60), credential.id, now(), Buffer.from(credential.publicKey).toString("base64url"), credential.counter, {
       details: deviceDetails, location: cleanLocation(location, now()), locationError: cleanGeoError(locationError),
     });
-    if (info.ok) { const who = emp(getDb(), info.employeeId); startSession(c, info.employeeId, who && canUseManagerPortal(who.roles) && info.purpose === "computer" ? "manager" : "employee"); } // registering also signs you in
+    const enrolled = getDb().devices.find((d) => d.credentialId === credential.id && !d.revokedAt);
+    if (info.ok) { const who = emp(getDb(), info.employeeId); startSession(c, info.employeeId, who && canUseManagerPortal(who.roles) && info.purpose === "computer" ? "manager" : "employee", enrolled?.id); } // registering also signs you in
     return c.json({ ok: true, purpose: info.ok ? info.purpose : "phone", credentialId: credential.id });
   });
 
@@ -401,7 +410,8 @@ export function createApp(cfg: Config, opts: { version: () => number; hub?: Hub;
     if (c.req.method === "OPTIONS") return c.body(null, 204);
     const token = (c.req.header("authorization") ?? "").replace(/^Bearer\s+/i, "");
     const want = cfg.skillmapToken;
-    if (token.length !== want.length || !timingSafeEqual(Buffer.from(token), Buffer.from(want))) return c.json({ error: "Missing or wrong API token." }, 401);
+    // No token configured means the Skills API is off, never open.
+    if (!want || token.length !== want.length || !timingSafeEqual(Buffer.from(token), Buffer.from(want))) return c.json({ error: "Missing or wrong API token." }, 401);
     await next();
   });
   app.get("/api/v1/skillmap/*", (c) => {

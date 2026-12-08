@@ -112,4 +112,23 @@ SYNQ_TLS_CERT=D:\certs\synq.crt  SYNQ_TLS_KEY=D:\certs\synq.key  PORT=443  npm s
 - **Location:** a phone's location is read once at registration and once at each check-in or check-out tap, never in the background. Only the distance from the office is kept, except for a tap away from the office, which the manager decides on. It is visible only to the person, their manager and HR. See [privacy.md](privacy.md) for the full inventory, and the decisions it leaves to HR and legal.
 - **Signed check-ins:** each check-in is signed on the phone; the server refuses one that was edited or replayed, and records an uploaded-twice check-in once.
 - **Writes are checked:** every write is checked server-side, including the person's role and that it comes from the SYNQ site. A deactivated person loses access at once.
+- **Sessions follow the device:** a session made with a phone's or computer's passkey ends as soon as that device is removed (lost phone, replaced phone, someone leaving). Sessions last at most 12 hours.
+- **Tokens are opaque:** sessions and webhooks are signed with HMAC-SHA256; the integration and Skills API tokens are long random values checked on the server. SYNQ uses no JWTs. An API whose token is not set is off, never open.
+- **Request size:** bodies over 2 MB are refused before they are read.
+
+### Post-quantum readiness
+
+Someone recording traffic today could decrypt it once large quantum computers exist ("harvest now, decrypt later"). What SYNQ itself signs is already safe from that: sessions, webhooks and tokens use HMAC and random secrets, not RSA or elliptic-curve signatures. The part to upgrade is **HTTPS in front of SYNQ**: turn on hybrid post-quantum key exchange (X25519MLKEM768). Current Chrome, Edge, Firefox and Safari already offer it, so phones need nothing.
+
+| In front of SYNQ | What to do |
+|---|---|
+| nginx (Option B) | Build against OpenSSL 3.5 or newer, then uncomment `ssl_ecdh_curve X25519MLKEM768:X25519:prime256v1;` in `nginx-synq.conf`. Check with `nginx -t`. |
+| Caddy | Recent versions offer it by default. |
+| Cloudflare | On for visitors by default. Reach the server through Cloudflare Tunnel to cover the origin side too. |
+| IIS (Option A) | Depends on Windows Server support for ML-KEM; until then, Cloudflare Tunnel or nginx in front is the simplest route. |
+| Inside your own Node server | Your product's TLS settings apply. Node with OpenSSL 3.5 or newer offers it by default. |
+
+To check: open SYNQ in Chrome, then DevTools → Security. The connection should show `X25519MLKEM768`.
+
+Passkeys (the phone unlock) use elliptic-curve signatures. These are made live for a one-time challenge, so recorded traffic does not help an attacker later. Post-quantum passkeys depend on Apple, Google and Microsoft adding them to phones; SYNQ will accept them when its WebAuthn library does.
 - **Updating:** stop the service, get the new code, then run `npm ci` and `npm run build`, and start the service. The data folder is untouched.

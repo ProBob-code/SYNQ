@@ -9,6 +9,7 @@
 // One SYNQ per process (one organisation). Node 22.13 or newer (node:sqlite).
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { getRequestListener } from "@hono/node-server";
 import { setTimeZone, assertTimeZone } from "@synq/core";
@@ -92,7 +93,7 @@ export async function createSynqServer(opts: SynqServerOptions): Promise<SynqSer
   const timezone = assertTimeZone(opts.timezone ?? "UTC");
   const given = Object.fromEntries(Object.entries(opts.secrets ?? {}).filter(([, v]) => v)) as Partial<Secrets>;
   const secrets = given.sessionSecret && given.integrationToken && given.webhookSecret
-    ? ({ kioskSecret: "", skillmapToken: "", ...given } as Secrets)
+    ? ({ kioskSecret: randomBytes(32).toString("base64url"), skillmapToken: "", ...given } as Secrets) // no Skills token: that API stays off
     : ensureSecrets(dataDir, given); // fills in what is missing, once, in <dataDir>/config.json
   const backupDir = opts.backups === false ? "" : resolve(opts.backups?.dir ?? join(dataDir, "backups"));
   const cfg: Config = {
