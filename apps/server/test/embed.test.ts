@@ -2,12 +2,16 @@
 // the product's other routes untouched.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createServer, type Server } from "node:http";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { createSynqServer, readSynqEnv, type SynqServer } from "../src/embed";
 
-const WEB = resolve(import.meta.dirname, "../../web/dist");
+// A tiny stand-in for the built web app, so the test needs no `npm run build` first.
+const WEB = mkdtempSync(join(tmpdir(), "synq-web-"));
+mkdirSync(join(WEB, "assets"));
+writeFileSync(join(WEB, "index.html"), '<!doctype html><html><head><script type="module" src="./assets/index-test.js"></script></head><body><div id="root"></div></body></html>');
+writeFileSync(join(WEB, "assets", "index-test.js"), "console.log('synq');");
 let synq: SynqServer;
 let server: Server;
 let base: string;
