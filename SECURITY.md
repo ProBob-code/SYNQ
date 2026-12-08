@@ -20,6 +20,14 @@ they are ready, and you are credited in the release notes unless you ask not to 
 
 Only the latest commit on `main` is supported while SYNQ is pre-1.0.
 
+## How SYNQ protects sign-in and data
+
+- Sign-in uses passkeys (the phone's own fingerprint, face or PIN); the server keeps only public keys.
+- Sessions and webhooks are signed with HMAC-SHA256; API tokens are long random values. No JWTs, so no signing keys to steal or forge.
+- A session ends when its device is removed or the person is deactivated.
+- Every write is checked on the server for role and origin; bodies over 2 MB are refused.
+- For HTTPS, see [post-quantum readiness](docs/deploy.md#post-quantum-readiness).
+
 ## What is in scope
 
 - Clocking in for someone else without their phone (proxy attendance).

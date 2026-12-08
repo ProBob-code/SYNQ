@@ -43,6 +43,7 @@ export function createSite(api: Hono, opts: SiteOptions): Hono {
     c.header("x-content-type-options", "nosniff");
     if (!embedOrigins.length) c.header("x-frame-options", "DENY");
     c.header("referrer-policy", "no-referrer");
+    c.header("cross-origin-resource-policy", "same-origin");
     c.header("permissions-policy", "geolocation=(self), camera=(self), microphone=(), payment=(), usb=()");
     if (!embedOrigins.length) c.header("cross-origin-opener-policy", "same-origin");
     if (c.req.url.startsWith("https://") || c.req.header("x-forwarded-proto") === "https") c.header("strict-transport-security", "max-age=31536000");

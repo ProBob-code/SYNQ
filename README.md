@@ -411,7 +411,7 @@ npm run synq -- start
 
 ```bash
 npm run typecheck
-npm test         # 34 rule tests + 46 server tests (real WebAuthn signatures, SQLite, integration API, time zones)
+npm test         # 34 rule tests + 51 server tests (real WebAuthn signatures, SQLite, integration API, time zones, security edges)
 npm run test:e2e # 22 checks with real processes: synq init → SYNQ → example product → phone → webhooks → restart
 npm run test:e2e -- --embedded   # the same 22 checks + 1, with SYNQ inside the product's own server
 ```
