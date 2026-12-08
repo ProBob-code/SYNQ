@@ -33,6 +33,8 @@ jobs:
       - run: node bin/synq.mjs doctor --ci
       # Real processes: synq init → synq serve → example product → SSO, passkey phone, check-in, webhooks, metrics, restart.
       - run: npm run e2e -w @synq/server
+      - name: End-to-end, SYNQ inside the product's own server
+        run: npm run e2e -w @synq/server -- --embedded
 
   docker:
     runs-on: ubuntu-latest

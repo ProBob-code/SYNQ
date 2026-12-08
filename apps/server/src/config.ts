@@ -4,6 +4,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { join, resolve } from "node:path";
+import { assertTimeZone } from "@synq/core";
 
 export interface Secrets {
   sessionSecret: string;
@@ -21,8 +22,10 @@ export interface Config extends Secrets {
   dbFile: string;
   port: number;
   host: string;
-  /** Public URL people open, e.g. https://synq.company.local — phones need HTTPS. */
+  /** Scheme and host people open, e.g. https://synq.company.local — phones need HTTPS. No path. */
   origin: string;
+  /** Path SYNQ is served under ("" at the root; "/synq" inside a product's server). No trailing slash. */
+  basePath: string;
   /** Passkey relying-party id = the hostname of `origin`. */
   rpId: string;
   rpName: string;
@@ -89,8 +92,7 @@ function fromEnv(): Partial<Secrets> {
  * The secrets to run with: config.json (created on first use, and filled in when an older file lacks
  * a newer secret), then overridden by environment variables.
  */
-export function ensureSecrets(dir = dataDir()): Secrets {
-  const env = fromEnv();
+export function ensureSecrets(dir = dataDir(), env: Partial<Secrets> = fromEnv()): Secrets {
   let s = loadSecrets(dir);
   if (!s) {
     if (env.sessionSecret && env.integrationToken && env.webhookSecret) return { ...fresh(), ...env } as Secrets; // fully from env: write nothing
@@ -112,7 +114,10 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
     : (loadSecrets(dir) || autoSetup || process.env.SYNQ_SESSION_SECRET ? ensureSecrets(dir) : null);
   if (!secrets) throw new Error(`No ${join(dir, "config.json")}. Run "npm run setup" first (or set SYNQ_AUTO_SETUP=1).`);
   const port = Number(process.env.PORT ?? 8080);
-  const origin = (process.env.SYNQ_ORIGIN ?? `http://localhost:${port}`).replace(/\/$/, "");
+  // SYNQ_ORIGIN may carry a path (https://app.example.com/synq): the path becomes the base path.
+  const u = new URL(process.env.SYNQ_ORIGIN ?? `http://localhost:${port}`);
+  const origin = u.origin;
+  const basePath = cleanBasePath(process.env.SYNQ_BASE_PATH ?? u.pathname);
   return {
     ...secrets,
     dataDir: dir,
@@ -120,9 +125,11 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
     port,
     host: process.env.HOST ?? "0.0.0.0",
     origin,
+    basePath,
     rpId: process.env.SYNQ_RP_ID ?? new URL(origin).hostname,
     rpName: "SYNQ",
-    timezone: process.env.TZ ?? "UTC",
+    // The office time zone. SYNQ uses it for days, months and jobs without changing the process clock.
+    timezone: assertTimeZone(process.env.SYNQ_TIMEZONE || process.env.TZ || "UTC"),
     sapMode: process.env.SYNQ_SAP_MODE === "simulated" ? "simulated" : "file-only",
     tlsCert: process.env.SYNQ_TLS_CERT,
     tlsKey: process.env.SYNQ_TLS_KEY,
@@ -138,5 +145,15 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
     ...overrides,
   };
 }
+
+/** "/synq/" → "/synq", "/" → "". Refuses anything but plain path segments. */
+export function cleanBasePath(p: string): string {
+  const s = p.trim().replace(/\/+$/, "");
+  if (s && !/^(\/[A-Za-z0-9._~-]+)+$/.test(s)) throw new Error(`Base path must look like /synq, not "${p}".`);
+  return s;
+}
+
+/** The address people open: origin + base path, e.g. https://app.example.com/synq. */
+export const publicUrl = (cfg: Pick<Config, "origin" | "basePath">) => `${cfg.origin}${cfg.basePath}`;
 
 const list = (v: string | undefined) => (v ?? "").split(",").map((x) => x.trim().replace(/\/$/, "")).filter(Boolean);

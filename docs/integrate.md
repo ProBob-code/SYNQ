@@ -63,6 +63,43 @@ Useful `init` flags:
 | `--office "HQ"` | Name the first office. |
 | `--admin-code u-1` | Make the first admin one of your users. |
 
+### Or: SYNQ inside your own Node server
+
+If your product runs on Node (22.13 or newer), SYNQ can live **inside** it instead of next to it, with
+no second port, container or domain. SYNQ answers under `/synq` on your own address, behind your own HTTPS.
+
+```bash
+node ~/synq/bin/synq.mjs init --embedded --url https://app.example.com
+```
+
+This copies SYNQ into `synq/server/`: one file, `synq-server.mjs`, with no dependencies, plus its web
+app and TypeScript types. It also writes `synq/.env` and the client. Then mount it:
+
+```js
+import { createSynqServer, readSynqEnv } from "./synq/server/synq-server.mjs";
+
+const synq = await createSynqServer({ ...readSynqEnv("synq/.env"), dataDir: "synq/data" });
+
+app.use(synq.handle);                    // Express / Connect / node:http: answers /synq/*, passes the rest on
+// fetch-style servers (Hono, Next.js route handlers, Bun, Deno): return synq.fetch(request)
+
+const api = createSynq({ url: synq.url, token: synq.integrationToken });   // the same four calls as below
+```
+
+- **Separate from your product.** SYNQ's cookies stay on `/synq`, and its security headers only go on its own pages.
+- **Leaves your process alone.** It never reads your environment variables and never changes your process's time zone.
+- **Keeps your process quiet.** Its one-minute job timer never keeps your process alive.
+- **One SYNQ per process.** That means one organisation per process.
+- **Back up `synq/data/`.** SYNQ also keeps nightly copies in `synq/data/backups/`.
+- **Updating:** run `synq update`, then `synq init --embedded --force --rebuild`. This replaces `synq/server/` and keeps your `.env` and data.
+
+| `init --embedded` option | Use it to |
+|---|---|
+| `--url https://app.example.com` | Your product's public address. Phones need HTTPS. |
+| `--path /synq` | Serve SYNQ under another path. |
+| `--webhook https://app.example.com/hooks/synq` | Send events to a route of your own. |
+| `--office`, `--admin-code` | The same as above. |
+
 ## 2. Wire it into your backend
 
 Your backend makes four calls. Each one is a few lines with the client.
@@ -239,7 +276,7 @@ When your product and SYNQ are on different sites, browsers only keep the sessio
 | `SYNQ_AUTO_SETUP` | `1` creates the org, office and first admin on first start. |
 | `SYNQ_OFFICE_NAME`, `SYNQ_OFFICE_LAT`, `SYNQ_OFFICE_LNG`, `SYNQ_OFFICE_RADIUS` | The first office and its geofence. You can also set them later in Admin → Offices. |
 | `SYNQ_ADMIN_CODE`, `SYNQ_ADMIN_NAME`, `SYNQ_ADMIN_EMAIL` | The first admin. |
-| `TZ` | The office time zone, used for days, months and jobs. |
+| `SYNQ_TIMEZONE` (or `TZ`) | The office time zone (e.g. `Europe/Madrid`), used for days, months and jobs. |
 | `SYNQ_DATA_DIR`, `SYNQ_BACKUP_DIR`, `SYNQ_BACKUP_KEEP_DAYS` | Where the database and the nightly backups live. |
 
 ## Going to production

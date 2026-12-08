@@ -12,6 +12,7 @@ import { clockChallenge, type ClockIntent, type ClockRecord } from "@synq/core";
 import { loadConfig, type Config } from "../src/config";
 import { startState, type Live } from "../src/state";
 import { createApp } from "../src/app";
+import { nodeHost } from "../src/node-host";
 import { createHub, type Hub } from "../src/hub";
 import { verifySignature } from "../src/webhooks";
 import { EVENT_TYPES } from "../src/events";
@@ -95,7 +96,7 @@ beforeAll(async () => {
   const { db } = createPilotDb({ offices: [{ id: "hq", name: "Head office" }], admin: { name: "Ada Admin", code: "admin", email: "ada@example.com" } }, T);
   hub = createHub(cfg, { now: () => T, retryDelaysMs: [30, 30, 30] });
   live = startState(cfg, { initial: db, now: () => T, onCommit: hub.onCommit });
-  app = createApp(cfg, { version: live.version, hub });
+  app = createApp(cfg, { version: live.version, hub, host: nodeHost(live.storage) });
 });
 
 afterAll(() => { hub.stop(); receiver.close(); });

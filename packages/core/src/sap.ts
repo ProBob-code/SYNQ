@@ -4,6 +4,7 @@
 import type { Employee } from "./types";
 import type { MonthResult } from "./month";
 import { sha256Hex } from "./crypto";
+import { fmtClock } from "./time";
 
 /** Example codes — to be mapped with the SAP team (decision 1). */
 export const SAP_CODES = {
@@ -31,7 +32,7 @@ export function sendKey(employeeCode: string, month: string): string {
 
 export function sapRows(emp: Employee, sheet: MonthResult, opts: { includeTimes?: boolean; lopOverride?: number } = {}): SapRow[] {
   const h = (m: number) => Math.round((m / 60) * 100) / 100;
-  const t = (ms?: number) => (ms ? new Date(ms).toTimeString().slice(0, 5) : undefined);
+  const t = (ms?: number) => (ms ? fmtClock(ms) : undefined);
   const rows: SapRow[] = [];
   for (const d of sheet.days) {
     if (d.state === "weekend" || d.state === "future") continue;

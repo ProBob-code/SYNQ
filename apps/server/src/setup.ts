@@ -8,6 +8,7 @@ import { createInterface } from "node:readline/promises";
 import { dataDir, ensureSecrets, loadConfig } from "./config";
 import { createOrg } from "./bootstrap";
 import { Storage } from "./storage";
+import { setTimeZone } from "@synq/core";
 
 const argv = process.argv.slice(2);
 const flag = (name: string) => { const i = argv.indexOf(`--${name}`); return i >= 0 ? argv[i + 1] : undefined; };
@@ -15,6 +16,7 @@ const flag = (name: string) => { const i = argv.indexOf(`--${name}`); return i >
 const dir = dataDir();
 const secrets = ensureSecrets(dir);
 const cfg = loadConfig({ dataDir: dir, ...secrets });
+setTimeZone(cfg.timezone);
 if (existsSync(cfg.dbFile) && new Storage(cfg.dbFile).load()) {
   console.error(`SYNQ data already exists in ${cfg.dbFile}. Setup will not overwrite it.`);
   console.error("To start again, stop the server and move that folder away first.");

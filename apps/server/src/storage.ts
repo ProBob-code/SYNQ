@@ -4,17 +4,20 @@
 // crash never leaves half a write on disk.
 import { DatabaseSync } from "node:sqlite";
 import { createHash } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, statSync } from "node:fs";
 import { dirname } from "node:path";
 import { COLLECTIONS, type DB } from "@synq/engine";
+import type { Store } from "./host";
 
 const CHUNK = 512 * 1024;
 
-export class Storage {
+export class Storage implements Store {
   private sql: DatabaseSync;
+  private readonly file: string;
   private hashes = new Map<string, string>();
 
   constructor(file: string) {
+    this.file = file;
     mkdirSync(dirname(file), { recursive: true, mode: 0o700 }); // first start: the data folder may not exist yet
     this.sql = new DatabaseSync(file);
     this.sql.exec(`
@@ -75,6 +78,14 @@ export class Storage {
 
   close() {
     this.sql.close();
+  }
+
+  sizeBytes(): number {
+    try { return statSync(this.file).size; } catch { return 0; }
+  }
+
+  describe(): string {
+    return this.file;
   }
 }
 

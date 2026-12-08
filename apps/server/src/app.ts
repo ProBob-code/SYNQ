@@ -13,25 +13,29 @@ import {
   sapFile, scopedView, skillmapApi, clockToday, ApiError, type DB,
   canUseManagerPortal, EMPLOYEE_PORTAL_CALLS, findEmployeeByCode, requestDeviceRegistration, recordAudit, type Portal,
 } from "@synq/engine";
-import { getConnInfo } from "@hono/node-server/conninfo";
 import { clockChallenge, parseClockRecord, ymd } from "@synq/core";
 import type { Config } from "./config";
 import { authenticatorName, cleanClientDetails, cleanGeoError, cleanLocation } from "./device";
 import { createHub, type Hub } from "./hub";
 import { integrationRoutes } from "./integration";
+import type { HostInfo } from "./host";
 
 const SESSION_COOKIE = "synq_session";
 const SESSION_HOURS = 12;
 
 type Challenge = { challenge: string; purpose: "signin" | "register" | "portal-register"; expires: number; token?: string; employeeId?: string; portal?: Portal };
 
-export function createApp(cfg: Config, opts: { version: () => number; hub?: Hub }) {
+/** The SYNQ HTTP app. `host` tells it what the server it runs in can report (Node: nodeHost()). */
+export function createApp(cfg: Config, opts: { version: () => number; hub?: Hub; host?: HostInfo }) {
+  const host = opts.host ?? {};
   const app = new Hono();
   const hub = opts.hub ?? createHub(cfg);
   const challenges = new Map<string, Challenge>();
   const secure = cfg.origin.startsWith("https://");
   // Shown inside another site's <iframe>: the session cookie must be sent cross-site (HTTPS only).
   const sameSite = secure && cfg.embedOrigins.length ? "None" : "Lax";
+  // Inside a product's server, the session cookie stays on SYNQ's own path.
+  const cookiePath = cfg.basePath || "/";
 
   // ───── client address & rate limits ─────
   // X-Forwarded-For is typed by the client unless our own proxy sets it, so it is only believed when
@@ -41,7 +45,7 @@ export function createApp(cfg: Config, opts: { version: () => number; hub?: Hub 
       const xff = c.req.header("x-forwarded-for");
       if (xff) return xff.split(",").pop()!.trim();
     }
-    try { return getConnInfo(c).remote.address ?? "local"; } catch { return "local"; }
+    return host.clientAddress?.(c) ?? "local";
   };
   const buckets = new Map<string, number[]>();
   /** Sliding-window counter. Returns true when `key` is over `max` hits in `windowMs` (and records the hit). */
@@ -73,7 +77,7 @@ export function createApp(cfg: Config, opts: { version: () => number; hub?: Hub 
   const startSession = (c: Context, employeeId: string, portal: Portal) => {
     const exp = Date.now() + SESSION_HOURS * 3600_000;
     const v = `${employeeId}.${portal}.${exp}`;
-    setCookie(c, SESSION_COOKIE, `${v}.${sign(v)}`, { httpOnly: true, secure, sameSite, path: "/", maxAge: SESSION_HOURS * 3600 });
+    setCookie(c, SESSION_COOKIE, `${v}.${sign(v)}`, { httpOnly: true, secure, sameSite, path: cookiePath, maxAge: SESSION_HOURS * 3600 });
   };
   const session = (c: Context): { id: string; portal: Portal } | null => {
     const raw = getCookie(c, SESSION_COOKIE);
@@ -153,7 +157,7 @@ export function createApp(cfg: Config, opts: { version: () => number; hub?: Hub 
   });
 
   app.post("/api/auth/signout", (c) => {
-    deleteCookie(c, SESSION_COOKIE, { path: "/" });
+    deleteCookie(c, SESSION_COOKIE, { path: cookiePath });
     return c.json({ ok: true });
   });
 
@@ -407,7 +411,7 @@ export function createApp(cfg: Config, opts: { version: () => number; hub?: Hub 
   });
 
   // ───── host-product integration, SSO links, monitoring ─────
-  integrationRoutes(app, cfg, hub, { startSession, session, version: opts.version });
+  integrationRoutes(app, cfg, hub, { startSession, session, version: opts.version, host });
 
   app.all("/api/*", (c) => c.json({ error: "Not found." }, 404));
   return app;

@@ -90,7 +90,10 @@ registration, month close, go / no-go) and `SYNQ/docs/privacy.md` plus
 
 ## 5b. Add SYNQ to their product
 
-Use this when they have their own product (the current directory, or one they name) and want attendance inside it. SYNQ stays a separate service. Their product talks to it over HTTP. Read `SYNQ/docs/integrate.md` first.
+Use this when they have their own product (the current directory, or one they name) and want attendance inside it. Read `SYNQ/docs/integrate.md` first. There are two ways:
+
+- **Next to it** (any language, the steps below): SYNQ is a separate service, and their product talks to it over HTTP.
+- **Inside it** (their server is Node 22.13+): run `synq init <folder> --embedded --url <their public origin>`. Then mount `createSynqServer({ ...readSynqEnv("synq/.env"), dataDir: "synq/data" })` with `app.use(synq.handle)` (or `synq.fetch(request)`), and build the client from `synq.url` + `synq.integrationToken`. It needs no Docker and no second port. Prefer this when they deploy one Node server and don't want to run another service.
 
 1. **Generate the setup.** Run `synq init <their product folder>`.
    - If their app runs on this machine and SYNQ will be in Docker, add `--webhook http://host.docker.internal:<app port>/<path>`.

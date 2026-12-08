@@ -4,12 +4,11 @@
 //   SYNQ_MODE=demo            — the demo with fictional shared data; works on http://<ip>:<port>.
 // Serves the web app (apps/web/dist) in both modes. See docs/deploy.md.
 import { readFileSync, existsSync } from "node:fs";
-import { createHash } from "node:crypto";
 import { createServer as createHttpsServer } from "node:https";
-import { join, relative, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { serve } from "@hono/node-server";
-import { serveStatic } from "@hono/node-server/serve-static";
-import { Hono } from "hono";
+import type { Hono } from "hono";
+import { createSite, mountAt } from "./web";
 
 const mode = process.env.SYNQ_MODE === "demo" ? "demo" : "pilot";
 const port = Number(process.env.PORT ?? 8080);
@@ -20,6 +19,7 @@ const tlsKey = process.env.SYNQ_TLS_KEY;
 // Sites allowed to show SYNQ in an <iframe> (e.g. your product's dashboard).
 const embedOrigins = (process.env.SYNQ_EMBED_ORIGINS ?? "").split(",").map((x) => x.trim().replace(/\/$/, "")).filter(Boolean);
 let app: Hono;
+let basePath = "";
 let onShutdown = () => {};
 
 if (mode === "demo") {
@@ -33,7 +33,9 @@ if (mode === "demo") {
   process.umask(0o077);
   const { loadConfig } = await import("./config");
   const cfg = loadConfig();
-  process.env.TZ = cfg.timezone; // working days, 09:00 jobs and displayed times follow the office timezone
+  // Working days, 09:00 jobs and displayed times follow the office time zone (SYNQ's own, not the process clock).
+  const { setTimeZone } = await import("@synq/core");
+  setTimeZone(cfg.timezone);
   const { startState } = await import("./state");
   const { createApp } = await import("./app");
   const { startJobs } = await import("./jobs");
@@ -54,41 +56,18 @@ if (mode === "demo") {
     onDeliver: (n) => { if (process.env.SYNQ_LOG_NOTIFICATIONS) console.log(`[notify] ${n.channel} → ${n.employeeId}: ${n.title}`); },
     onCommit: hub.onCommit,
   });
-  app = createApp(cfg, { version: live.version, hub });
+  const { nodeHost } = await import("./node-host");
+  app = createApp(cfg, { version: live.version, hub, host: nodeHost(live.storage) });
+  basePath = cfg.basePath;
   const stopJobs = startJobs(cfg, live, console.log, hub);
   onShutdown = () => { stopJobs(); hub.stop(); live.storage.close(); };
   if (hub.webhooks.enabled) console.log(`Webhooks → ${hub.webhooks.targets.length} URL(s)`);
-  console.log(`SYNQ pilot mode · public URL ${cfg.origin} · data ${cfg.dataDir} · TZ ${cfg.timezone}`);
+  console.log(`SYNQ pilot mode · public URL ${cfg.origin}${cfg.basePath} · data ${cfg.dataDir} · TZ ${cfg.timezone}`);
   if (!cfg.origin.startsWith("https://") && cfg.rpId !== "localhost") console.warn("Phones need HTTPS (and a host name, not an IP) for fingerprint / PIN sign-in. Set SYNQ_ORIGIN to the https:// address.");
 }
 
 if (!existsSync(webDist)) console.warn(`Web app not built (${webDist}). Run "npm run build" first.`);
-const root = relative(process.cwd(), webDist) || ".";
-app.use("/*", serveStatic({ root }));
-app.get("*", serveStatic({ root, path: "index.html" })); // the app uses #/ routes
-
-// Security headers on every response. The page's own inline scripts are allowed by hash, nothing else.
-const indexHtml = existsSync(join(webDist, "index.html")) ? readFileSync(join(webDist, "index.html"), "utf8") : "";
-const inlineHashes = [...indexHtml.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)]
-  .map((m) => `'sha256-${createHash("sha256").update(m[1]).digest("base64")}'`);
-const csp = [
-  "default-src 'self'", `script-src 'self' ${inlineHashes.join(" ")}`.trim(), "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:", "connect-src 'self'", "font-src 'self' data:", "media-src 'self' blob:", "worker-src 'self' blob:",
-  "object-src 'none'", "base-uri 'self'", "form-action 'self'",
-  `frame-ancestors ${embedOrigins.length ? ["'self'", ...embedOrigins].join(" ") : "'none'"}`,
-].join("; ");
-const site = new Hono();
-site.use("*", async (c, next) => {
-  await next();
-  c.header("content-security-policy", csp);
-  c.header("x-content-type-options", "nosniff");
-  if (!embedOrigins.length) c.header("x-frame-options", "DENY");
-  c.header("referrer-policy", "no-referrer");
-  c.header("permissions-policy", "geolocation=(self), camera=(self), microphone=(), payment=(), usb=()");
-  if (!embedOrigins.length) c.header("cross-origin-opener-policy", "same-origin");
-  if (c.req.url.startsWith("https://") || c.req.header("x-forwarded-proto") === "https") c.header("strict-transport-security", "max-age=31536000");
-});
-site.route("/", app);
+const site = mountAt(basePath, createSite(app, { webDist, embedOrigins }));
 
 const server = serve({
   fetch: site.fetch,

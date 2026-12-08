@@ -2,6 +2,7 @@
 //
 //   1. `synq init` in a fresh "product" folder        (generated .env, compose file, client)
 //   2. `synq serve` starts SYNQ (auto-setup, real HTTP, real SQLite)   — or --external: already running (Docker)
+//                                                                       — or --embedded: inside the product's server
 //   3. the example product (examples/host-app) syncs its users and receives webhooks
 //   4. a "browser" opens Attendance through the product (one-time SSO link)
 //   5. a "phone" (software passkey) registers; the manager approves it with the pairing code
@@ -9,7 +10,7 @@
 //   7. monitoring: /api/health, /metrics, the admin System page
 //   8. SYNQ restarts: data survives, no second auto-setup
 //
-// Run: npm run test:e2e        Docker: see .github/workflows/ci.yml (job "e2e-docker")
+// Run: npm run test:e2e        Embedded: npm run test:e2e -- --embedded        Docker: see .github/workflows/ci.yml (job "e2e-docker")
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -21,6 +22,7 @@ import { signPayload } from "../../src/webhooks";
 const ROOT = resolve(import.meta.dirname, "../../../..");
 const CLI = join(ROOT, "bin", "synq.mjs");
 const external = process.argv.includes("--external");
+const embedded = process.argv.includes("--embedded");
 const WIN = process.platform === "win32";
 
 let failures = 0;
@@ -91,24 +93,39 @@ async function main() {
     const product = mkdtempSync(join(tmpdir(), "synq-e2e-product-"));
     writeFileSync(join(product, "package.json"), JSON.stringify({ name: "acme-workspace" }));
     const synqPort = port();
-    const init = spawnSync(process.execPath, [CLI, "init", product, "--port", String(synqPort), "--webhook", `http://127.0.0.1:${hostPort}/hooks/synq`, "--office", "Acme HQ"], { encoding: "utf8" });
+    const hook = `http://127.0.0.1:${hostPort}/hooks/synq`;
+    const init = embedded
+      ? spawnSync(process.execPath, [CLI, "init", product, "--embedded", "--rebuild", "--url", `http://localhost:${hostPort}`, "--webhook", hook, "--office", "Acme HQ"], { encoding: "utf8" })
+      : spawnSync(process.execPath, [CLI, "init", product, "--port", String(synqPort), "--webhook", hook, "--office", "Acme HQ"], { encoding: "utf8" });
     envFile = join(product, "synq", ".env");
-    check("synq init writes .env, compose file, client and README", init.status === 0 && ["synq/.env", "synq/docker-compose.yml", "synq/synq.mjs", "synq/synq.d.mts", "synq/README.md"].every((f) => { try { readFileSync(join(product, f)); return true; } catch { return false; } }), init.stderr);
+    const files = embedded
+      ? ["synq/.env", "synq/server/synq-server.mjs", "synq/server/synq-server.d.mts", "synq/server/web/index.html", "synq/synq.mjs", "synq/synq.d.mts", "synq/README.md"]
+      : ["synq/.env", "synq/docker-compose.yml", "synq/synq.mjs", "synq/synq.d.mts", "synq/README.md"];
+    check(embedded ? "synq init --embedded copies SYNQ (one file + web app), .env, client and README" : "synq init writes .env, compose file, client and README",
+      init.status === 0 && files.every((f) => { try { readFileSync(join(product, f)); return true; } catch { return false; } }), init.stderr);
     check("synq init git-ignores the secrets", /^synq\/\.env$/m.test(readFileSync(join(product, ".gitignore"), "utf8")));
   }
   const env = parseEnv(envFile);
   const SYNQ = env.SYNQ_URL;
+  const ORIGIN = new URL(SYNQ).origin; // what a browser sends as Origin (no path)
   const TOKEN = env.SYNQ_INTEGRATION_TOKEN;
   const ADMIN = env.SYNQ_ADMIN_CODE || "admin";
 
-  // ── 2. SYNQ ──
-  let synq = external ? null : start("synq", [CLI, "serve", "--env", envFile]);
+  // ── 2. SYNQ (embedded: the product's own server is SYNQ's server) ──
+  const hostArgs = () => [join(ROOT, "examples", "host-app", "server.mjs"), "--env", envFile, ...(embedded ? ["--embedded"] : [])];
+  let host = embedded ? start("host-app", hostArgs(), { HOST_APP_PORT: String(hostPort) }) : null;
+  let synq = external ? null : embedded ? host : start("synq", [CLI, "serve", "--env", envFile]);
   await until("SYNQ /api/health", async () => (await http("GET", `${SYNQ}/api/health`)).json?.ok, 180_000);
-  check("SYNQ starts and /api/health is ok", true);
+  check(embedded ? "SYNQ starts inside the product's server and /synq/api/health is ok" : "SYNQ starts and /api/health is ok", true);
   if (synq) check("first start creates the organisation from synq/.env", /first start: created "Acme HQ"/.test(synq.log()), synq.log().slice(-500));
+  if (embedded) {
+    const home = await http("GET", `http://127.0.0.1:${hostPort}/`);
+    const page = await http("GET", `${SYNQ}/`);
+    check("the product keeps its own pages; SYNQ's app is at /synq/", /Acme Workspace/.test(home.text) && /id="root"/.test(page.text));
+  }
 
   // ── 3. the product ──
-  const host = start("host-app", [join(ROOT, "examples", "host-app", "server.mjs"), "--env", envFile], { HOST_APP_PORT: String(hostPort) });
+  host ??= start("host-app", hostArgs(), { HOST_APP_PORT: String(hostPort) });
   const HOST = `http://127.0.0.1:${hostPort}`;
   await until("product synced its users", async () => /Synced users to SYNQ/.test(host.log()), 60_000);
   const people = (await http("GET", `${SYNQ}/api/v1/integration/people`, { token: TOKEN })).json.people as any[];
@@ -124,21 +141,21 @@ async function main() {
   check("the sign-in link cannot be used twice", (await http("GET", hop1.location!, { redirect: "manual" })).status === 410);
 
   // ── 5. Dev registers a phone; Maya approves it ──
-  const phone = new SoftKey(SYNQ, new URL(SYNQ).hostname);
-  const o = await http("POST", `${SYNQ}/api/portal/register/options`, { body: { employeeCode: "acme-2" }, origin: SYNQ });
-  const reg = await http("POST", `${SYNQ}/api/portal/register/verify`, { body: { challengeId: o.json.challengeId, response: phone.register(o.json.options), label: "Pixel 9 · Chrome", details: { model: "Pixel 9", os: "Android 15" } }, origin: SYNQ });
+  const phone = new SoftKey(ORIGIN, new URL(SYNQ).hostname);
+  const o = await http("POST", `${SYNQ}/api/portal/register/options`, { body: { employeeCode: "acme-2" }, origin: ORIGIN });
+  const reg = await http("POST", `${SYNQ}/api/portal/register/verify`, { body: { challengeId: o.json.challengeId, response: phone.register(o.json.options), label: "Pixel 9 · Chrome", details: { model: "Pixel 9", os: "Android 15" } }, origin: ORIGIN });
   check("a phone registers with the employee code and waits for approval", reg.json?.pending === true && /^\d{6}$/.test(reg.json?.pairingCode ?? ""), reg.text);
   const view = (await http("GET", `${SYNQ}/api/state`, { cookie: mgrCookie })).json.view;
   const dev = view.devices.find((d: any) => !d.approvedAt);
-  const approve = await http("POST", `${SYNQ}/api/call/decideDevice`, { body: { args: [dev.id, true, "", reg.json.pairingCode] }, cookie: mgrCookie, origin: SYNQ });
+  const approve = await http("POST", `${SYNQ}/api/call/decideDevice`, { body: { args: [dev.id, true, "", reg.json.pairingCode] }, cookie: mgrCookie, origin: ORIGIN });
   check("the manager approves it with the code from the phone", approve.status === 200, approve.text);
 
   // ── 6. check in from the phone ──
   const record: ClockRecord = { v: 1, credentialId: phone.id, intent: "in", at: Date.now(), clock: "synced", nonce: `e2e-${Date.now()}` };
-  const sync = await http("POST", `${SYNQ}/api/clock/sync`, { body: { items: [{ record, response: phone.authenticate({ challenge: clockChallenge(record) }) }] }, origin: SYNQ });
+  const sync = await http("POST", `${SYNQ}/api/clock/sync`, { body: { items: [{ record, response: phone.authenticate({ challenge: clockChallenge(record) }) }] }, origin: ORIGIN });
   check("the phone checks in (signed by its passkey)", sync.json?.results?.[0]?.status === "ok", sync.text);
   const forged = { ...record, nonce: `e2e-forged-${Date.now()}`, at: Date.now() - 3600_000 };
-  const bad = await http("POST", `${SYNQ}/api/clock/sync`, { body: { items: [{ record: forged, response: phone.authenticate({ challenge: clockChallenge(record) }) }] }, origin: SYNQ });
+  const bad = await http("POST", `${SYNQ}/api/clock/sync`, { body: { items: [{ record: forged, response: phone.authenticate({ challenge: clockChallenge(record) }) }] }, origin: ORIGIN });
   check("a record changed after signing is refused", bad.json?.results?.[0]?.status === "refused");
 
   const presence = await until("presence shows Dev in", async () => { const p = (await http("GET", `${HOST}/api/presence`)).json; return p?.people?.find((x: any) => x.code === "acme-2" && x.state === "in") && p; });
@@ -192,7 +209,7 @@ async function main() {
   if (synq) {
     stop(synq.proc);
     await until("SYNQ stopped", async () => { try { await fetch(`${SYNQ}/api/health`); return false; } catch { return true; } }, 20_000);
-    synq = start("synq", [CLI, "serve", "--env", envFile]);
+    synq = embedded ? start("host-app", hostArgs(), { HOST_APP_PORT: String(hostPort) }) : start("synq", [CLI, "serve", "--env", envFile]);
   } else if (process.env.E2E_RESTART_CMD) {
     spawnSync(process.env.E2E_RESTART_CMD, { shell: true, stdio: "inherit" });
   }
