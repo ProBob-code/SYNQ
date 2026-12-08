@@ -35,6 +35,9 @@ jobs:
       - run: npm run e2e -w @synq/server
       - name: End-to-end, SYNQ inside the product's own server
         run: npm run e2e -w @synq/server -- --embedded
+      # The Cloudflare bundle with the real web app (test/cloudflare.test.ts runs it in workerd with a stand-in).
+      - name: Build SYNQ for Cloudflare Workers
+        run: node apps/server/build-cloudflare.mjs
 
   docker:
     runs-on: ubuntu-latest

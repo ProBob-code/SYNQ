@@ -182,7 +182,7 @@ Your backend talks to it over HTTP with one token.
       └────────────── signed webhooks: attendance.checked_in … ──┘
 ```
 
-> **Good to know.** One SYNQ serves one organisation; a product with many separate customers runs one SYNQ per customer. Each person needs a manager to approve their phone. In production SYNQ needs a public HTTPS name your backend can reach. Details: [Before you start](docs/integrate.md#before-you-start-three-things-to-know).
+> **Good to know.** One SYNQ serves one organisation; a product with many separate customers runs one SYNQ per customer (built in on Cloudflare: one Durable Object each). Each person needs a manager to approve their phone. In production SYNQ needs a public HTTPS name your backend can reach. Details: [Before you start](docs/integrate.md#before-you-start-three-things-to-know).
 
 ### 1. Set it up (3 commands)
 
@@ -233,6 +233,24 @@ app.use(synq.handle);   // SYNQ answers /synq/* on your own port and HTTPS; or s
 ```
 
 `synq/server/` is one file with no dependencies, plus SYNQ's web app. It needs Node 22.13 or newer. Then use `createSynq({ url: synq.url, token: synq.integrationToken })` for the four calls below. Details: [docs/integrate.md](docs/integrate.md#or-synq-inside-your-own-node-server).
+
+#### Or: inside your Cloudflare Worker
+
+```bash
+node ~/synq/bin/synq.mjs init --cloudflare
+```
+
+```js
+import { SynqOrg, synqFetch } from "./synq/worker/synq-worker.mjs";
+export { SynqOrg };   // a Durable Object per organisation: one per customer if you have many
+export default {
+  async fetch(request, env, ctx) {
+    return (await synqFetch(request, env.SYNQ, { org: "acme", basePath: "/synq/acme" })) ?? yourApp.fetch(request, env, ctx);
+  },
+};
+```
+
+Each organisation keeps its own data, secrets and clock in its Durable Object, and runs its jobs on an alarm. Works with Next.js on Workers (OpenNext). Details: [docs/integrate.md](docs/integrate.md#or-synq-inside-your-cloudflare-worker).
 
 ### 2. Connect your backend (four calls)
 
@@ -347,7 +365,7 @@ This starts a real SYNQ and the example product. It then checks the whole path:
 
 CI runs it on Linux and Windows on every push to `main`, on macOS too for pull requests, weekly and manual runs, and against the Docker container.
 
-It has also been tried on a real product: a multi-clinic Next.js app on Cloudflare. That run is where the TypeScript types, `managedBy` and the [Before you start](docs/integrate.md#before-you-start-three-things-to-know) notes came from.
+It has also been tried on a real product: a multi-clinic Next.js app on Cloudflare, first with SYNQ next to it, then inside its Worker with one Durable Object per clinic. Those runs are where the TypeScript types, `managedBy`, `synqDirectFetch` and the [Before you start](docs/integrate.md#before-you-start-three-things-to-know) notes came from.
 
 Full guide: **[docs/integrate.md](docs/integrate.md)**. Or let your coding agent do it: **`/synq add to my product`**.
 
@@ -359,6 +377,7 @@ Everything the skill does is also a plain command (`npm run synq -- <cmd>` or `n
 synq demo [--share]            demo at :5173 (--share: built demo on :4173 for phones on your network)
 synq init [dir] [--webhook URL] add SYNQ to your product: secrets, compose file, client, next steps
 synq init --embedded           or put SYNQ inside your own Node server, at /synq (one file, no dependencies)
+synq init --cloudflare         or inside your Cloudflare Worker (a Durable Object per organisation)
 synq serve [--env synq/.env]   run SYNQ for that product without Docker
 synq docker [up|down|reset|logs]
 synq setup [flags]             first-time setup of a real server — see docs/deploy.md
@@ -411,7 +430,8 @@ npm run synq -- start
 
 ```bash
 npm run typecheck
-npm test         # 34 rule tests + 51 server tests (real WebAuthn signatures, SQLite, integration API, time zones, security edges)
+npm test         # 34 rule tests + 60 server tests (real WebAuthn signatures, SQLite, integration API, time zones, security edges,
+                 #   and SYNQ inside a Worker in Cloudflare's own runtime: two organisations, passkeys, restart)
 npm run test:e2e # 22 checks with real processes: synq init → SYNQ → example product → phone → webhooks → restart
 npm run test:e2e -- --embedded   # the same 22 checks + 1, with SYNQ inside the product's own server
 ```
@@ -460,7 +480,7 @@ docs/               integration guide, deploy guide, pilot runbook, privacy inve
 **Wanted next** (good first contributions): email / Teams / Slack delivery for
 notifications · OpenID Connect sign-in for managers · payroll connectors beyond
 the SAP file · offices in several time zones on one
-server · translations · an importer for RFID-system exports · SYNQ on Cloudflare Workers (Durable Objects).
+server · translations · an importer for RFID-system exports · one SYNQ office per branch time zone on Cloudflare.
 
 ## Contributing
 

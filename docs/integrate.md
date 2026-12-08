@@ -23,11 +23,11 @@ Your backend talks to SYNQ over a small HTTP API with one token.
 
 1. **One SYNQ serves one organisation.** SYNQ has a single set of people, offices and rules.
    - If your product has one customer, or is your own company's tool, run one SYNQ.
-   - If your product serves many separate customers (tenants), run **one SYNQ per customer**, each with its own `synq/.env` and URL. Store each customer's SYNQ URL and token next to that customer.
-   - Several organisations in one SYNQ is not supported yet.
+   - If your product serves many separate customers (tenants), run **one SYNQ per customer**. On Cloudflare Workers that is built in: each customer is its own Durable Object ([below](#or-synq-inside-your-cloudflare-worker)). Elsewhere, give each customer their own `synq/.env` and URL, and store each customer's SYNQ URL and token next to that customer.
+   - Several organisations inside one SYNQ database is not supported.
 2. **SYNQ needs a manager for each person.** The manager approves each new phone and each month's hours. If your product has roles but no "reports to" field, send one approver (an owner or office manager) as everyone's `manager`.
 3. **Your backend must be able to reach SYNQ.** Use a public HTTPS name in production, for example `attendance.example.com`.
-   - Some serverless platforms only allow calls to public addresses. Cloudflare Workers with `global_fetch_strictly_public` is one, so `localhost` or a private IP works in development but not once deployed.
+   - Some serverless platforms only allow calls to public addresses. Cloudflare Workers with `global_fetch_strictly_public` is one, so `localhost` or a private IP works in development but not once deployed. With SYNQ inside your Worker this does not apply: your backend reaches SYNQ through its Durable Object.
    - SYNQ must also be able to reach your webhook URL.
 
 ## 1. Three commands
@@ -99,6 +99,68 @@ const api = createSynq({ url: synq.url, token: synq.integrationToken });   // th
 | `--path /synq` | Serve SYNQ under another path. |
 | `--webhook https://app.example.com/hooks/synq` | Send events to a route of your own. |
 | `--office`, `--admin-code` | The same as above. |
+
+### Or: SYNQ inside your Cloudflare Worker
+
+If your product runs on Cloudflare Workers (including Next.js through OpenNext), SYNQ can live inside
+your Worker. Each organisation is a **Durable Object** with its own SQLite data, so a product with many
+customers gets one SYNQ per customer, kept apart.
+
+```bash
+node ~/synq/bin/synq.mjs init --cloudflare --timezone Europe/Madrid
+```
+
+This copies SYNQ into `synq/worker/`: one file, `synq-worker.mjs`, with its web app built in, plus
+TypeScript types and the client. There is no secrets file: each organisation generates its secrets
+once and keeps them in its Durable Object. Add the Durable Object to `wrangler.jsonc`:
+
+```jsonc
+"compatibility_flags": ["nodejs_compat"],
+"durable_objects": { "bindings": [{ "name": "SYNQ", "class_name": "SynqOrg" }] },
+"migrations": [{ "tag": "synq-v1", "new_sqlite_classes": ["SynqOrg"] }]
+```
+
+Then route to it from your Worker, and use the client from your backend:
+
+```js
+// Your Worker entry:
+import { SynqOrg, synqFetch } from "./synq/worker/synq-worker.mjs";
+// Your backend code: synq-route.mjs has the same helpers without Workers-only imports,
+// so it also loads where a framework runs your code in Node (the Next.js build does).
+import { synqInfo, synqDirectFetch } from "./synq/worker/synq-route.mjs";
+import { createSynq } from "./synq/synq.mjs";
+export { SynqOrg };
+
+// Where a customer's SYNQ lives. The router only needs this; SYNQ remembers the rest.
+const route = (customerId, origin) => ({ org: customerId, basePath: `/synq/${customerId}`, origin });
+
+export default {
+  async fetch(request, env, ctx) {
+    const id = new URL(request.url).pathname.match(/^\/synq\/([\w-]{1,64})(\/|$)/)?.[1];
+    const synq = id && (await synqFetch(request, env.SYNQ, route(id, "https://app.example.com")));
+    return synq || yourApp.fetch(request, env, ctx);
+  },
+};
+
+// In your backend, with the customer id from the signed-in session:
+const o = { ...route(customer.id, "https://app.example.com"), timezone: customer.timezone };
+const info = await synqInfo(env.SYNQ, o);       // creates that customer's SYNQ on first use
+const api = createSynq({ url: info.url, token: info.integrationToken, fetch: synqDirectFetch(env.SYNQ, o) });
+```
+
+- **Customers are kept apart.** Each has its own data, secrets, sign-in cookie path and clock, even when they share one Worker isolate.
+- **Visitors cannot create organisations.** An unknown `/synq/<id>` is a 404 until your backend calls `synqInfo()` for it.
+- **Your backend calls SYNQ directly.** `synqDirectFetch` goes straight to the Durable Object: no request over the internet and no URL to configure.
+- **Jobs run on an alarm** every minute: auto check-out, reminders, month close.
+- **Webhooks:** give `webhookUrls` in the options, and check each delivery with that organisation's `info.webhookSecret`.
+- **Backups:** Durable Object storage keeps 30 days of point-in-time recovery; HR can also download a full export.
+- **SYNQ on its own Worker:** `npm run build:cloudflare` also writes `wrangler.jsonc` next to the bundle. Run `npx wrangler deploy` there.
+
+| `init --cloudflare` option | Use it to |
+|---|---|
+| `--timezone Europe/Madrid` | The time zone in the generated example. Per organisation, pass `timezone` to `synqInfo()`. |
+| `--path /synq` | Serve SYNQ under another path. |
+| `--webhook https://app.example.com/hooks/synq` | Put a webhook URL in the generated example. |
 
 ## 2. Wire it into your backend
 

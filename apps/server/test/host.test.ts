@@ -14,7 +14,7 @@ import type { Store } from "../src/host";
 
 const SRC = join(import.meta.dirname, "../src");
 // node:crypto is allowed: Cloudflare Workers (nodejs_compat), Bun and Deno provide it.
-const PORTABLE = ["host.ts", "live.ts", "schedule.ts", "app.ts", "integration.ts", "hub.ts", "events.ts", "webhooks.ts", "device.ts"];
+const PORTABLE = ["host.ts", "live.ts", "schedule.ts", "app.ts", "integration.ts", "hub.ts", "events.ts", "webhooks.ts", "device.ts", "site.ts", "org.ts", "chunked.ts", "base-path.ts", "cloudflare-route.ts"];
 
 class MemoryStore implements Store {
   saved: DB | null = null;
