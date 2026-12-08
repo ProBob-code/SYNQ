@@ -148,7 +148,7 @@ On Windows, use `$HOME\synq` instead of `~/synq`.
 |---|---|
 | `synq/.env` | Settings and freshly generated secrets (integration token, webhook secret, session secret). It is git-ignored, and `init` also adds it to your `.gitignore`. |
 | `synq/docker-compose.yml` | SYNQ as one container with a data volume and a health check. |
-| `synq/synq.mjs` or `synq/synq_client.py` | A dependency-free client for your backend. The language is detected; force it with `--lang js` or `--lang python`. |
+| `synq/synq.mjs` (+ `synq.d.mts` types) or `synq/synq_client.py` | A dependency-free client for your backend. TypeScript projects get full types with no setup. The language is detected; force it with `--lang js` or `--lang python`. |
 | `synq/README.md` | These next steps, written for your stack. |
 
 On first start SYNQ creates the organisation, an office and a first admin on its own, then serves at **http://localhost:8090**.
@@ -160,7 +160,7 @@ On first start SYNQ creates the organisation, an office and a first admin on its
 | `--embed https://app.example.com` | Allow your product to show SYNQ screens in an `<iframe>`. |
 | `--port 8090` | Choose the port. |
 | `--office "HQ"` | Name the first office. |
-| `--admin-code <your user id>` | Make the first admin one of your users. |
+| `--admin-code <your user id>` | Make the first admin one of your users (for example your owner), so your sync manages them too. |
 | `--source git` | Build the image from GitHub instead of your local checkout. |
 
 ### 2. Connect your backend (four calls)
@@ -177,6 +177,11 @@ const synq = createSynq({ url: process.env.SYNQ_URL, token: process.env.SYNQ_INT
 await synq.upsertPerson(user.id, { name: user.name, email: user.email, manager: user.managerId, roles: user.isManager ? ["manager"] : [] });
 await synq.syncPeople(allUsers.map((u) => ({ code: u.id, name: u.name, manager: u.managerId })));  // first time: everyone, managers first
 await synq.deactivatePerson(user.id);            // they left: access and phone removed at once, history kept
+
+// Bulk clean-up: only touch people your product sent (managedBy "integration"), never SYNQ's own setup admin
+const mine = new Set(allUsers.map((u) => u.id));
+for (const p of await synq.listPeople())
+  if (p.managedBy === "integration" && p.active && !mine.has(p.code)) await synq.deactivatePerson(p.code);
 
 // 2. An "Attendance" menu item: one-time sign-in link (60 s, single use), no second password
 app.get("/attendance", async (req, res) => {
@@ -269,7 +274,9 @@ This starts a real SYNQ and the example product. It then checks the whole path:
 8. the Python client;
 9. a restart that keeps the data.
 
-CI runs it on Linux, Windows and macOS, and against the Docker container.
+CI runs it on Linux and Windows on every push to `main`, on macOS too for pull requests, weekly and manual runs, and against the Docker container.
+
+It has also been tried on a real product: a multi-clinic Next.js app on Cloudflare. That run is where the TypeScript types, `managedBy` and the [Before you start](docs/integrate.md#before-you-start-three-things-to-know) notes came from.
 
 Full guide: **[docs/integrate.md](docs/integrate.md)**. Or let your coding agent do it: **`/synq add to my product`**.
 
@@ -332,7 +339,7 @@ npm run synq -- start
 
 ```bash
 npm run typecheck
-npm test         # 27 rule tests + 33 server tests (real WebAuthn signatures, SQLite, integration API)
+npm test         # 27 rule tests + 34 server tests (real WebAuthn signatures, SQLite, integration API)
 npm run test:e2e # 22 checks with real processes: synq init → SYNQ → example product → phone → webhooks → restart
 ```
 
@@ -343,7 +350,18 @@ The server tests use a software passkey to prove that:
 - a forged signature, a record edited after signing, an unapproved phone, a computer key used to clock in, a check-in from 3 km away and a check-in with location off are all refused or sent to the manager;
 - offline taps queued overnight upload the next morning at their real times, replace the automatic close of a forgotten check-out, and a repeated upload is recorded once;
 - each person receives only the data they may see, roles are enforced on the server, and writes from another site are refused;
-- a deactivated person loses access at once; the Skills API requires its token; data survives a restart.
+- a deactivated person loses access at once; the Skills API requires its token; data survives a restart;
+- **the integration API:**
+  - it refuses a wrong token;
+  - it validates people sync, and marks who the product manages (`managedBy`);
+  - sign-in links are one-time and expire after 60 seconds, and their paths are cleaned;
+  - webhooks are signed and retried when the product doesn't accept them;
+  - presence and attendance numbers are correct;
+  - `/metrics` and the System page only show to the right roles.
+
+**CI** ([workflow](.github/workflows/ci.yml)):
+- **Every push to `main`:** typecheck, tests, build and the end-to-end suite on Ubuntu and Windows, plus a Docker image build and the end-to-end suite against the container.
+- **Pull requests, every Monday and the "Run workflow" button:** all of that, plus macOS. GitHub's Mac runners can queue for a long time, so they don't hold up `main`.
 
 ## Build on top of it
 
