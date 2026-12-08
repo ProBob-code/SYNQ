@@ -9,6 +9,7 @@ import { at, breaksOf, clockChallenge, outKind, workedMinutes, type ClockIntent,
 import { loadConfig, type Config } from "../src/config";
 import { startState, type Live } from "../src/state";
 import { createApp } from "../src/app";
+import { nodeHost } from "../src/node-host";
 import { Storage } from "../src/storage";
 import { SoftKey } from "./softkey";
 
@@ -79,7 +80,7 @@ beforeAll(() => {
   }, T);
   adminToken = enrollment.token;
   live = startState(cfg, { initial: db, now: () => T });
-  app = createApp(cfg, { version: live.version });
+  app = createApp(cfg, { version: live.version, host: nodeHost(live.storage) });
 });
 
 describe("SYNQ pilot server", () => {

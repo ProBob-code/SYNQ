@@ -6,7 +6,7 @@ import type { Config } from "./config";
 import type { Live } from "./state";
 import { Storage } from "./storage";
 
-export function runBackup(cfg: Config, live?: Pick<Live, "storage">): string {
+export function runBackup(cfg: Config, live?: Pick<Live<Storage>, "storage">): string {
   mkdirSync(cfg.backupDir, { recursive: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
   const file = join(cfg.backupDir, `synq-${stamp}.db`);

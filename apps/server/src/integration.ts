@@ -5,7 +5,6 @@
 // Trust model: the product vouches for who its signed-in user is (SSO), exactly
 // as SYNQ's own passkey sign-in does. Clocking in is NOT delegated: a check-in
 // still needs that person's approved phone and its unlock.
-import { statSync } from "node:fs";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import type { Context, Hono } from "hono";
 import {
@@ -14,6 +13,7 @@ import {
 } from "@synq/engine";
 import type { Config } from "./config";
 import type { Hub } from "./hub";
+import type { HostInfo } from "./host";
 
 const SSO_TTL_MS = 60_000;
 const PATH = /^\/[A-Za-z0-9/_-]{0,80}$/;
@@ -22,6 +22,7 @@ export function integrationRoutes(app: Hono, cfg: Config, hub: Hub, deps: {
   startSession: (c: Context, employeeId: string, portal: Portal) => void;
   session: (c: Context) => { id: string; portal: Portal } | null;
   version: () => number;
+  host?: HostInfo;
 }) {
   const tokenOk = (c: Context) => {
     const got = (c.req.header("authorization") ?? "").replace(/^Bearer\s+/i, "");
@@ -41,7 +42,7 @@ export function integrationRoutes(app: Hono, cfg: Config, hub: Hub, deps: {
 
   /** Quick check that the product is talking to the right SYNQ with the right token. */
   app.get("/api/v1/integration/status", (c) => c.json({
-    ok: true, app: "synq", version: deps.version(), serverNow: now(), origin: cfg.origin,
+    ok: true, app: "synq", version: deps.version(), serverNow: now(), origin: `${cfg.origin}${cfg.basePath}`,
     counts: liveCounts(getDb(), now()), webhooks: { enabled: hub.webhooks.enabled, ...hub.webhooks.totals }, lastEventSeq: hub.feed.lastSeq,
   }));
 
@@ -88,7 +89,7 @@ export function integrationRoutes(app: Hono, cfg: Config, hub: Hub, deps: {
     const expires = Date.now() + SSO_TTL_MS;
     sso.set(token, { employeeId: e.id, portal, path, expires });
     if (sso.size > 5000) for (const [k, v] of sso) if (v.expires < Date.now()) sso.delete(k);
-    return c.json({ url: `${cfg.origin}/api/sso/${token}`, expiresAt: expires });
+    return c.json({ url: `${cfg.origin}${cfg.basePath}/api/sso/${token}`, expiresAt: expires });
   });
 
   /** The browser follows the link: one use, 60 seconds, then a normal SYNQ session. */
@@ -118,7 +119,7 @@ export function integrationRoutes(app: Hono, cfg: Config, hub: Hub, deps: {
   app.get("/metrics", (c) => {
     if (!cfg.metricsPublic && !tokenOk(c)) return c.text("Missing or wrong token.\n", 401);
     c.header("content-type", "text/plain; version=0.0.4; charset=utf-8");
-    return c.body(metricsText(cfg, hub, deps.version()));
+    return c.body(metricsText(hub, deps.version(), deps.host));
   });
 
   app.get("/api/admin/system", (c) => {
@@ -126,19 +127,16 @@ export function integrationRoutes(app: Hono, cfg: Config, hub: Hub, deps: {
     if (!s) return c.json({ error: "Sign in with your passkey." }, 401);
     const roles = emp(getDb(), s.id)?.roles ?? [];
     if (s.portal !== "manager" || (!roles.includes("admin") && !roles.includes("hr"))) return c.json({ error: "Admins and HR only." }, 403);
-    return c.json(systemStatus(cfg, hub, deps.version()));
+    return c.json(systemStatus(cfg, hub, deps.version(), deps.host));
   });
 }
 
-export function systemStatus(cfg: Config, hub: Hub, version: number) {
-  let dbBytes = 0;
-  try { dbBytes = statSync(cfg.dbFile).size; } catch { /* not created yet */ }
-  const mem = process.memoryUsage();
+export function systemStatus(cfg: Config, hub: Hub, version: number, host: HostInfo = {}) {
   return {
     mode: "server" as const,
-    version, node: process.version, startedAt: hub.startedAt, uptimeSec: Math.round((Date.now() - hub.startedAt) / 1000),
-    serverNow: now(), timezone: cfg.timezone, origin: cfg.origin,
-    db: { file: cfg.dbFile, bytes: dbBytes }, memoryMb: Math.round(mem.rss / 1048576),
+    version, node: host.runtime?.() ?? "—", startedAt: hub.startedAt, uptimeSec: Math.round((Date.now() - hub.startedAt) / 1000),
+    serverNow: now(), timezone: cfg.timezone, origin: `${cfg.origin}${cfg.basePath}`,
+    db: { file: host.store?.describe?.() ?? "", bytes: host.store?.sizeBytes?.() ?? 0 }, memoryMb: host.memoryMb?.() ?? 0,
     lastBackup: hub.lastBackup, jobs: hub.jobs,
     counts: liveCounts(getDb(), now()),
     integration: {
@@ -152,10 +150,9 @@ export function systemStatus(cfg: Config, hub: Hub, version: number) {
 const redactUrl = (u: string) => { try { const x = new URL(u); return `${x.protocol}//${x.host}${x.pathname}`; } catch { return "(invalid url)"; } };
 
 /** Prometheus text format. */
-export function metricsText(cfg: Config, hub: Hub, version: number): string {
+export function metricsText(hub: Hub, version: number, host: HostInfo = {}): string {
   const k = liveCounts(getDb(), now());
-  let dbBytes = 0;
-  try { dbBytes = statSync(cfg.dbFile).size; } catch { /* none yet */ }
+  const dbBytes = host.store?.sizeBytes?.() ?? 0;
   const lines: string[] = [];
   const g = (name: string, help: string, value: number, type = "gauge", labels = "") => {
     lines.push(`# HELP ${name} ${help}`, `# TYPE ${name} ${type}`, `${name}${labels} ${value}`);
@@ -163,7 +160,7 @@ export function metricsText(cfg: Config, hub: Hub, version: number): string {
   g("synq_up", "1 when SYNQ is serving.", 1);
   g("synq_data_version", "Write counter of the database.", version, "counter");
   g("synq_uptime_seconds", "Seconds since the server started.", Math.round((Date.now() - hub.startedAt) / 1000));
-  g("synq_db_bytes", "Size of the SQLite database file.", dbBytes);
+  g("synq_db_bytes", "Size of the stored data in bytes.", dbBytes);
   g("synq_people_active", "Active people.", k.peopleActive);
   g("synq_present_now", "People checked in right now.", k.presentNow);
   g("synq_on_break_now", "People out on a break right now.", k.onBreakNow);

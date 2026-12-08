@@ -5,9 +5,15 @@
 //
 //   node examples/host-app/server.mjs --env path/to/your-product/synq/.env
 //
+// or with SYNQ inside this server, at /synq (after `synq init --embedded`):
+//
+//   node examples/host-app/server.mjs --env path/to/your-product/synq/.env --embedded
+//
 // then open http://localhost:3999.
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { createSynq, verifyWebhook } from "../../sdk/js/synq.mjs";
 
 // ── settings: from --env <synq/.env> and/or the environment ──
@@ -19,8 +25,18 @@ if (argEnv > 0) for (const line of readFileSync(process.argv[argEnv + 1], "utf8"
 }
 const env = (k, d) => process.env[k] ?? fileEnv[k] ?? d;
 const PORT = Number(env("HOST_APP_PORT", 3999));
-const synq = createSynq({ url: env("SYNQ_URL"), token: env("SYNQ_INTEGRATION_TOKEN") });
-const WEBHOOK_SECRET = env("SYNQ_WEBHOOK_SECRET");
+
+// SYNQ inside this server (synq init --embedded): one port, SYNQ answers under /synq.
+let embedded = null;
+if (process.argv.includes("--embedded")) {
+  const dir = dirname(resolve(process.argv[argEnv + 1]));
+  const { createSynqServer, readSynqEnv } = await import(pathToFileURL(join(dir, "server", "synq-server.mjs")).href);
+  embedded = await createSynqServer({ ...readSynqEnv(join(dir, ".env")), dataDir: join(dir, "data") });
+}
+const synq = embedded
+  ? createSynq({ url: embedded.url, token: embedded.integrationToken })
+  : createSynq({ url: env("SYNQ_URL"), token: env("SYNQ_INTEGRATION_TOKEN") });
+const WEBHOOK_SECRET = embedded ? embedded.webhookSecret : env("SYNQ_WEBHOOK_SECRET");
 
 // ── the product's own users (in a real product: your database) ──
 export const USERS = [
@@ -57,6 +73,7 @@ refresh(); setInterval(refresh, 3000);
 
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
+  if (embedded && (url.pathname === embedded.basePath || url.pathname.startsWith(`${embedded.basePath}/`))) return embedded.handle(req, res);
   try {
     // 2. "Attendance" menu item: SYNQ signs the user in — no second password.
     if (url.pathname === "/attendance") {
@@ -94,6 +111,7 @@ const server = createServer(async (req, res) => {
     }
     if (url.pathname === "/") {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(html(`
+${embedded ? `<section>SYNQ runs inside this server: <a href="${embedded.basePath}/">${embedded.basePath}/</a></section>` : ""}
 <section><h3 style="margin-top:0">People</h3><table>${USERS.map((u) => `<tr><td>${u.name}</td><td class="muted">${u.isManager ? "manager" : "employee"}</td>
 <td><a class="btn" href="/attendance?user=${u.id}">Open Attendance as ${u.name.split(" ")[0]}</a></td></tr>`).join("")}</table>
 <p class="muted">Each button is what your "Attendance" menu item does: your backend asks SYNQ for a one-time sign-in link.</p></section>
@@ -108,7 +126,7 @@ const server = createServer(async (req, res) => {
 });
 
 server.listen(PORT, async () => {
-  console.log(`Acme Workspace on http://localhost:${PORT}  (SYNQ at ${env("SYNQ_URL")})`);
+  console.log(`Acme Workspace on http://localhost:${PORT}  (SYNQ ${embedded ? "inside this server" : "next to it"}, at ${embedded ? embedded.url : env("SYNQ_URL")})`);
   for (let i = 0; i < 30; i++) {
     try { const r = await syncUsers(); console.log(`Synced users to SYNQ: ${r.created} created, ${r.updated} updated`); return; }
     catch (err) { if (i === 29) console.error(`Could not reach SYNQ: ${err.message}`); await new Promise((r) => setTimeout(r, 1000)); }

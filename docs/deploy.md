@@ -82,7 +82,7 @@ SYNQ_TLS_CERT=D:\certs\synq.crt  SYNQ_TLS_KEY=D:\certs\synq.key  PORT=443  npm s
 | `SYNQ_ORIGIN` | `http://localhost:8080` | **The exact https:// address people open.** Passkeys are bound to this name; changing it later means everyone re-registers. |
 | `SYNQ_DATA_DIR` | `./data` | Folder for `synq.db`, `config.json` and `backups/` |
 | `PORT` / `HOST` | `8080` / `0.0.0.0` | Where the Node process listens (use `127.0.0.1` behind a proxy) |
-| `TZ` | `Asia/Kolkata` | Office timezone: working days, 09:00 jobs, displayed times |
+| `SYNQ_TIMEZONE` (or `TZ`) | `UTC` | Office time zone (IANA name, e.g. `Asia/Kolkata`): working days, 09:00 jobs, displayed times. SYNQ uses it without changing the process clock. |
 | `SYNQ_SAP_MODE` | `file-only` | The pilot uses the SAP upload file until a SAP connector is built (decision 1) |
 | `SYNQ_TLS_CERT`, `SYNQ_TLS_KEY` | — | Serve HTTPS directly (option D) |
 | `SYNQ_SKILLMAP_ORIGIN` | — | Allow a skills platform's web app to call `/api/v1/skillmap` from a browser (CORS) |

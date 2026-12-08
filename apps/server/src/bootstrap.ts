@@ -20,7 +20,7 @@ export function createOrg(cfg: Config, input: OrgInput, nowMs = Date.now()) {
   const storage = new Storage(cfg.dbFile);
   storage.save(db);
   storage.close();
-  return { officeId, enrollment, adminLink: `${cfg.origin}/#/enroll/${enrollment.token}` };
+  return { officeId, enrollment, adminLink: `${cfg.origin}${cfg.basePath}/#/enroll/${enrollment.token}` };
 }
 
 /** The organisation described by SYNQ_OFFICE_* and SYNQ_ADMIN_* (all optional). */

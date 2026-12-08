@@ -19,6 +19,14 @@ the map for anyone — human or AI agent — who builds on it.
    Integrations (payroll, email, SSO, skills platforms) are optional.
 6. **The same engine runs in the browser demo and on the server.** Keep
    `packages/core` and `packages/engine` free of Node- or browser-only APIs.
+7. **SYNQ can run inside someone else's server.** Never change the process
+   (no `process.env.TZ`, no globals the host would notice): set the office
+   zone with `setTimeZone()` from `@synq/core`. In `apps/server`, the
+   host-neutral files (`app.ts`, `integration.ts`, `live.ts`, `schedule.ts`,
+   `hub.ts`, `events.ts`, `webhooks.ts`, `device.ts`, `host.ts`) reach the host
+   only through `host.ts` (`Store`, `HostInfo`); Node-only code lives in
+   `storage.ts`, `state.ts`, `jobs.ts`, `backup.ts`, `config.ts`, `node-host.ts`
+   and `main.ts`. `apps/server/test/host.test.ts` checks this.
 
 ## Layout
 
@@ -32,7 +40,8 @@ deploy/             Dockerfile, docker-compose, systemd + nginx, Windows service
 skills/synq/        the /synq agent skill (Claude Code, Codex and other Agent-Skills tools)
 bin/synq.mjs        the synq CLI the installer and the skill use (init/serve add SYNQ to another product)
 sdk/js, sdk/python  dependency-free clients for a host product's backend — keep them in step with apps/server/src/integration.ts
-examples/host-app/  sample host product; apps/server/test/e2e/run.ts drives it against a real SYNQ
+examples/host-app/  sample host product; apps/server/test/e2e/run.ts drives it against a real SYNQ (next to it, or --embedded inside it)
+apps/server/src/embed.ts  SYNQ inside a product's Node server; `npm run build:embedded` bundles it to apps/server/dist/embedded (types: embed.d.mts, checked by test/embed-types.ts)
 docs/               deploy guide, pilot runbook, privacy inventory, legal drafts, Skills API + OpenAPI
 ```
 
@@ -45,6 +54,7 @@ npm test               # core rule tests + end-to-end server tests (real WebAuth
 npm run typecheck      # all four workspaces
 npm run build          # web build into apps/web/dist
 npm run test:e2e       # real processes: synq init → serve → example product → SSO, passkey, check-in, webhooks, metrics, restart
+npm run test:e2e -- --embedded   # the same, with SYNQ mounted inside the example product's server
 node bin/synq.mjs help # the CLI: demo, docker, init, serve, setup, start, doctor, update, skill install
 ```
 
