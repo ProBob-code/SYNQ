@@ -26,7 +26,7 @@ Only the latest commit on `main` is supported while SYNQ is pre-1.0.
 - Sessions and webhooks are signed with HMAC-SHA256; API tokens are long random values. No JWTs, so no signing keys to steal or forge.
 - A session ends when its device is removed or the person is deactivated.
 - Every write is checked on the server for role and origin; bodies over 2 MB are refused.
-- For HTTPS, see [post-quantum readiness](docs/deploy.md#post-quantum-readiness).
+- For HTTPS, see [post-quantum readiness](../docs/deploy.md#post-quantum-readiness).
 
 ## What is in scope
 
@@ -37,5 +37,5 @@ Only the latest commit on `main` is supported while SYNQ is pre-1.0.
 - Anything that leaks secrets from `data/config.json` or the database.
 
 The design and its known limits (for example, fake-GPS apps on a person's own
-phone) are described in [docs/legal/safety-measures.md](docs/legal/safety-measures.md)
-and [docs/pilot-runbook.md](docs/pilot-runbook.md#known-limits-say-them-up-front).
+phone) are described in [docs/legal/safety-measures.md](../docs/legal/safety-measures.md)
+and [docs/pilot-runbook.md](../docs/pilot-runbook.md#known-limits-say-them-up-front).
