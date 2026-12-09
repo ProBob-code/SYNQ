@@ -10,7 +10,7 @@ teams running SYNQ in their offices.
 - **Share how your organisation runs attendance** — leave rules, shifts, payroll
   formats. These become settings and connectors other teams can reuse.
 - **Code** — pick an issue labelled `good first issue`, or one of the ideas in
-  [AGENTS.md](AGENTS.md#good-first-contributions).
+  [AGENTS.md](../AGENTS.md#good-first-contributions).
 - **Translate** the UI or the legal drafts in `docs/legal/`.
 
 ## Development
@@ -22,7 +22,7 @@ npm run dev                         # demo at http://localhost:5173
 npm run typecheck && npm test       # must pass before a PR
 ```
 
-Read [AGENTS.md](AGENTS.md) for the layout, the ground rules (no biometrics,
+Read [AGENTS.md](../AGENTS.md) for the layout, the ground rules (no biometrics,
 no background location, nothing deleted silently) and the step-by-step path for
 adding a feature. If you use Claude Code or Codex, the `/synq` skill knows these
 too — run `./install.sh` once and ask it to `/synq build <your feature>`.
@@ -36,7 +36,7 @@ too — run `./install.sh` once and ask it to `/synq build <your feature>`.
 4. CI runs typecheck, tests and the build. It must be green.
 
 By contributing you agree that your contribution is licensed under the
-[Apache License 2.0](LICENSE), the same as the project.
+[Apache License 2.0](../LICENSE), the same as the project.
 
 ## Conduct
 

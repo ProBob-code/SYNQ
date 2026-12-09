@@ -29,7 +29,7 @@ The first public release. SYNQ has been tested end to end and in CI on Linux, Wi
 - The Skills API refuses requests that don't carry its token.
 - Requests are limited to 2 MB. Requests that change data must come from SYNQ's own origin.
 - Security headers are set on every response, and the Content Security Policy uses hashes.
-- See [SECURITY.md](SECURITY.md) to report a vulnerability, and [docs/deploy.md](docs/deploy.md#post-quantum-readiness) for post-quantum TLS.
+- See [SECURITY.md](.github/SECURITY.md) to report a vulnerability, and [docs/deploy.md](docs/deploy.md#post-quantum-readiness) for post-quantum TLS.
 
 ### Known limits
 
